@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}{{ heading }}{% endblock %}
+{% block main %}
+<div class="message">
+  <h1 class="serif">{{ heading }}</h1>
+  <p class="body">{{ text }}</p>
+  <a class="btn" href="{{ url_for('register') }}">回報名表</a>
+</div>
+{% endblock %}

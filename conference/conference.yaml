@@ -1,0 +1,75 @@
+# ============================================================
+# 研討會設定檔：每一屆只需要修改這個檔案（和 files/ 裡的摘要範本）
+# 修改後存檔即生效，不需要重新建置或重啟。
+# 方括號 [ ] 的內容是待填的佔位文字；標「範例」的數值請改成實際數值。
+# ============================================================
+
+society: 植物分類學會
+edition: "[第 XX 屆] · 2027 年會暨學術研討會"
+title: "[2027] 植物分類學研討會"
+theme: "[本屆主題：例如「標本館數位化與物種描述的新工具」]"
+accent: "#2F5D46"          # 主色，例如 #3F5E7A、#7A4E2D
+
+reg_prefix: "PT2027"       # 報名編號前綴，會產生 PT2027-0001
+
+date_text: "[2027/XX/XX–XX/XX]"   # 顯示用的會議日期
+venue: "[會場名稱]"
+address: "[會場地址]"
+transport: "[大眾運輸與停車說明]"
+map_url: ""                 # 選填：Google 地圖連結
+
+contact_email: "[contact@example.org]"
+
+# 截止日（台灣時間，當天 23:59:59 截止）。格式 YYYY-MM-DD。以下為範例日期。
+deadlines:
+  early_bird: 2027-03-15
+  abstract: 2027-03-31
+  registration: 2027-04-30
+review_notice: "[2027/XX/XX]"     # 摘要審查結果通知日（顯示用）
+
+abstract:
+  limit: "[500 字 / 300 words] 以內"
+  template_file: ""         # 摘要範本檔名，放在 conference/files/ 下，例如 abstract-template.docx
+
+# 身分別與費用（新台幣，範例金額）。needs_student_id: true 的身分必須上傳學生證。
+fees:
+  - id: member
+    label: 會員
+    early: 1500
+    regular: 2000
+  - id: non_member
+    label: 非會員
+    early: 2000
+    regular: 2500
+  - id: student
+    label: 學生
+    early: 800
+    regular: 1000
+    needs_student_id: true
+
+fee_note: 費用含會議資料、午餐與茶點。
+
+meals: [葷食, 素食]
+
+# 報名完成後顯示並寄出的繳費說明
+payment_info: |
+  [銀行名稱 / 分行]
+  [戶名]
+  [帳號]
+  轉帳後請將報名編號與帳號末五碼寄至 [contact@example.org]。
+
+agenda:
+  - label: 第一天 [XX/XX]
+    items:
+      - ["08:30–09:00", 報到]
+      - ["09:00–09:20", 開幕致詞]
+      - ["09:20–10:20", "[專題演講：講者／題目]"]
+      - ["10:40–12:00", 口頭發表 I]
+      - ["13:30–15:00", 海報發表與交流]
+      - ["15:20–17:00", 口頭發表 II]
+  - label: 第二天 [XX/XX]
+    items:
+      - ["09:00–10:00", "[專題演講：講者／題目]"]
+      - ["10:20–12:00", 口頭發表 III]
+      - ["13:30–15:00", 會員大會]
+      - ["15:20–16:00", 學生優秀論文頒獎、閉幕]

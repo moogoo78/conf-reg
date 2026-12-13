@@ -1,0 +1,31 @@
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "8080:8000"
+    volumes:
+      - ./data:/data                    # 報名資料庫與上傳檔案（請定期備份）
+      - ./conference:/conference:ro     # 每屆的設定檔與摘要範本
+
+  # 正式上線用：自動申請 HTTPS 憑證。
+  # 啟動方式：docker compose --profile https up -d（需先在 .env 設定 DOMAIN，並把網域指向這台主機）
+  caddy:
+    image: caddy:2-alpine
+    profiles: ["https"]
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+
+volumes:
+  caddy_data:
+  caddy_config:

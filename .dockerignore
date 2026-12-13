@@ -1,0 +1,11 @@
+.env
+.env.*
+!.env.example
+data/
+conference/
+**/__pycache__/
+**/*.pyc
+.git/
+*.md
+Caddyfile
+docker-compose.yml

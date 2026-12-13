@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% block nav %}
+<div class="nav-links">
+  <a href="#info">會議資訊</a>
+  <a href="#agenda">議程</a>
+  <a href="#abstract">摘要投稿</a>
+  <a href="#fees">報名費用</a>
+  <a href="#venue">交通</a>
+</div>
+{% if st.registration_open %}<a class="btn btn-sm" href="{{ url_for('register') }}">立即報名</a>{% endif %}
+{% endblock %}
+
+{% block main %}
+<section class="wrap hero" id="top">
+  <div class="hero-text">
+    <p class="eyebrow">{{ conf.edition }}</p>
+    <h1 class="serif">{{ conf.title }}</h1>
+    <p class="lead">{{ conf.theme }}</p>
+    <div class="actions">
+      {% if st.registration_open %}
+        <a class="btn" href="{{ url_for('register') }}">線上報名</a>
+      {% else %}
+        <span class="btn btn-outline" aria-disabled="true">報名已截止</span>
+      {% endif %}
+      <a class="btn btn-outline" href="#abstract">摘要投稿說明</a>
+    </div>
+  </div>
+  <figure class="specimen">
+    <svg viewBox="0 0 300 260" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="蕨類標本線稿" style="color: var(--accent)">
+      <path d="M150 250 C150 190 148 120 160 20"/>
+      <path d="M151 220 C120 212 96 196 78 172"/><path d="M151 220 C182 210 206 194 222 170"/>
+      <path d="M150 190 C122 182 100 166 86 144"/><path d="M150 190 C178 180 200 164 214 142"/>
+      <path d="M151 160 C126 152 108 138 96 118"/><path d="M151 160 C176 150 194 136 204 116"/>
+      <path d="M153 130 C132 122 118 110 108 94"/><path d="M153 130 C174 120 188 108 196 92"/>
+      <path d="M156 100 C140 94 130 84 122 72"/><path d="M156 100 C172 92 182 82 188 70"/>
+      <path d="M158 70 C148 64 142 56 138 48"/><path d="M158 70 C168 64 174 56 176 48"/>
+      <path d="M106 186l-6 8M120 196l-4 9M184 196l4 9M198 186l6 8M114 156l-6 7M188 156l6 7"/>
+    </svg>
+    <figcaption>
+      <div class="label-head serif">研討會 · 採集標籤</div>
+      <dl>
+        <dt>日期</dt><dd>{{ conf.date_text }}</dd>
+        <dt>地點</dt><dd>{{ conf.venue }}</dd>
+        <dt>截止</dt><dd>{{ conf.deadlines.registration | date }}</dd>
+      </dl>
+    </figcaption>
+  </figure>
+</section>
+
+<section class="band" id="info">
+  <div class="wrap facts">
+    <div><p class="k">會議日期</p><p class="v">{{ conf.date_text }}</p></div>
+    <div><p class="k">會議地點</p><p class="v">{{ conf.venue }}</p></div>
+    <div><p class="k">摘要截止</p><p class="v">{{ conf.deadlines.abstract | date }}</p></div>
+    <div><p class="k">報名截止</p><p class="v">{{ conf.deadlines.registration | date }}</p></div>
+  </div>
+</section>
+
+<section class="wrap section" id="agenda">
+  <h2 class="serif">議程</h2>
+  <div class="grid grid-wide">
+    {% for day in conf.agenda %}
+    <div class="card day">
+      <h3>{{ day.label }}</h3>
+      {% for t, title in day['items'] %}
+      <div class="slot"><span class="t">{{ t }}</span><span>{{ title }}</span></div>
+      {% endfor %}
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="wrap section" id="abstract">
+  <div class="split">
+    <div class="intro">
+      <h2 class="serif">摘要投稿</h2>
+      <p class="body">口頭與海報發表皆需於報名時上傳摘要。審查結果將於 {{ conf.review_notice }} 以電子郵件通知。</p>
+      {% if not st.abstract_open %}<p class="err">摘要投稿已於 {{ conf.deadlines.abstract | date }} 截止。</p>{% endif %}
+    </div>
+    <ol class="steps grid">
+      <li class="card"><strong>1 格式</strong>中文或英文，{{ conf.abstract.limit }}，含題目、作者、單位、關鍵字。</li>
+      <li class="card"><strong>2 檔案</strong>PDF 或 Word（.docx），單檔 10 MB 以內。{% if conf.abstract.template_file %}<a href="{{ url_for('abstract_template') }}">下載摘要範本</a>{% endif %}</li>
+      <li class="card"><strong>3 上傳</strong>於線上報名表選擇發表類型並上傳，截止日 {{ conf.deadlines.abstract | date }}。</li>
+    </ol>
+  </div>
+</section>
+
+<section class="wrap section" id="fees">
+  <h2 class="serif">報名費用</h2>
+  <div class="grid">
+    {% for f in conf.fees %}
+    <div class="card">
+      <p class="fee-label">{{ f.label }}</p>
+      <p class="fee-price serif">{{ (f.early if st.early else f.regular) | money }}</p>
+      <p class="note">{% if st.early %}早鳥價（{{ conf.deadlines.early_bird | date }} 前）· 一般 {{ f.regular | money }}{% else %}一般價{% endif %}</p>
+    </div>
+    {% endfor %}
+  </div>
+  <p class="note">{{ conf.fee_note }}{% for f in conf.fees if f.needs_student_id %}{% if loop.first %}{{ f.label }}身分需於報名時上傳學生證。{% endif %}{% endfor %}繳費方式將於報名完成後提供。</p>
+</section>
+
+<section class="wrap section last" id="venue">
+  <div class="split">
+    <div class="intro">
+      <h2 class="serif">交通</h2>
+      <p class="body">{{ conf.venue }}<br>{{ conf.address }}</p>
+      <p class="body">{{ conf.transport }}</p>
+      {% if conf.map_url %}<p class="body"><a href="{{ conf.map_url }}" target="_blank" rel="noopener">在地圖上開啟</a></p>{% endif %}
+    </div>
+    <div class="map" aria-hidden="true">會場地圖</div>
+  </div>
+</section>
+{% endblock %}
