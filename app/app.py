@@ -634,14 +634,25 @@ def healthz():
 
 
 # ---------- 管理 ----------
+def admin_accounts():
+    """主要管理帳號，加上選填的測試專用帳號（TESTER_USER／TESTER_PASSWORD，上線前從 .env 刪除即停用）。"""
+    accounts = {}
+    if os.environ.get("ADMIN_PASSWORD"):
+        accounts[os.environ.get("ADMIN_USER", "admin")] = (os.environ["ADMIN_PASSWORD"], False)
+    if os.environ.get("TESTER_PASSWORD"):
+        accounts[os.environ.get("TESTER_USER", "tester")] = (os.environ["TESTER_PASSWORD"], True)
+    return accounts
+
+
 def require_admin():
-    pw = os.environ.get("ADMIN_PASSWORD")
-    if not pw:
+    accounts = admin_accounts()
+    if not accounts:
         abort(404)
     auth = request.authorization
-    if not auth or auth.username != os.environ.get("ADMIN_USER", "admin") \
-            or not hmac.compare_digest(auth.password or "", pw):
+    entry = accounts.get(auth.username) if auth else None
+    if not entry or not hmac.compare_digest((auth.password or "").encode(), entry[0].encode()):
         return Response("需要登入", 401, {"WWW-Authenticate": 'Basic realm="admin", charset="UTF-8"'})
+    g.admin_user, g.is_tester = auth.username, entry[1]
     return None
 
 
@@ -707,6 +718,7 @@ def admin_abstract_publish(aid):
     value = 1 if request.form.get("published") == "1" else 0
     with db() as conn:
         conn.execute("UPDATE abstracts SET published=? WHERE id=?", (value, aid))
+    log.info("摘要 %s %s，操作者：%s", aid, "公開" if value else "取消公開", g.admin_user)
     return redirect(url_for("admin_abstracts") + f"#a{aid}")
 
 

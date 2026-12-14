@@ -50,6 +50,12 @@ docker compose up --build -d
 在 `.env` 填 `SMTP_HOST`、`SMTP_USER`、`SMTP_PASSWORD`、`MAIL_FROM` 後，報名完成會寄確認信給報名者。另可填 `ADMIN_NOTIFY_EMAIL`，每筆新報名都通知主辦單位。
 沒設定時不會寄信，完成頁也不會說有寄信。
 
+## 管理帳號
+
+- 主帳號：`.env` 的 `ADMIN_USER`、`ADMIN_PASSWORD`。
+- 測試專用帳號（選填）：`TESTER_USER`、`TESTER_PASSWORD`，給需求方測試用，權限與主帳號相同，管理頁上方會標示「測試帳號」。
+  正式上線前，把這兩行從 `.env` 刪掉並重啟（`docker compose ... up -d`）即停用；之後要再開，填回去即可。
+
 ## 摘要
 
 - **繳交**：`/abstract`，不需先報名年會。欄位：類型（yaml 的 `abstract.types`）、標題、作者與單位（可多位，勾選「參加年會」者姓名加底線）、摘要、關鍵字（最多 5 個）、聯絡人。
