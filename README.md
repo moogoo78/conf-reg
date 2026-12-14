@@ -69,7 +69,7 @@ docker compose up --build -d
 
 island 上已經有 tbia-specimen-annotation 的 Caddy 佔用 80/443，所以不使用本專案的 Caddy，而是接到它那邊：
 
-- 程式在 `~/symposium-registration`，以 `docker compose -f docker-compose.yml -f compose.island.yml up --build -d` 啟動。`compose.island.yml` 讓容器加入 `tbia-specimen-annotation_default` 網路（別名 `confreg`），不對外開埠。
+- 程式在 `~/conf-reg`，以 `docker compose -f docker-compose.yml -f compose.island.yml up --build -d` 啟動。`compose.island.yml` 讓容器加入 `tbia-specimen-annotation_default` 網路（別名 `confreg`），不對外開埠。
 - 站台設定在 `/etc/caddy/sites/conf-reg.caddy`，倉庫裡的副本是 `deploy/island/conf-reg.caddy`。修改後執行：
   `docker exec tbia-specimen-annotation-web-1 caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile`
 - `.env`：`COOKIE_SECURE=true`、`TRUSTED_PROXIES=1`、`DOMAIN=conf.naturedb.org`。

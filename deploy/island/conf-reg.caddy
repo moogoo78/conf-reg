@@ -1,4 +1,4 @@
-# conf-reg 研討會報名網站 (~/symposium-registration, compose.island.yml)。
+# conf-reg 研討會報名網站 (~/conf-reg, compose.island.yml)。
 # 憑證：Caddy 自動申請（Let's Encrypt）；Cloudflare 橘色或灰色雲朵都可用。
 conf.naturedb.org {
 	encode gzip
