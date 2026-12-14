@@ -1,0 +1,19 @@
+# conf-reg 研討會報名網站 (~/symposium-registration, compose.island.yml)。
+# 憑證：Caddy 自動申請（Let's Encrypt）；Cloudflare 橘色或灰色雲朵都可用。
+conf.naturedb.org {
+	encode gzip
+	request_body {
+		max_size 25MB
+	}
+	# 經 Cloudflare 代理時，用 CF-Connecting-IP 當訪客 IP（防灌表的次數限制要用）；
+	# 灰色雲朵（直連）時沒有這個標頭，就用連線來源 IP。
+	@cf header CF-Connecting-IP *
+	handle @cf {
+		reverse_proxy confreg:8000 {
+			header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
+		}
+	}
+	handle {
+		reverse_proxy confreg:8000
+	}
+}
