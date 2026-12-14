@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "_abstract.html" import abstract_doc %}
+{% block title %}摘要已送出{% endblock %}
+{% block main %}
+<div class="message">
+  <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: var(--accent)"><circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-6.5"/></svg>
+  <h1 class="serif">摘要已送出</h1>
+  <p class="body">您的摘要編號</p>
+  <p class="regno">{{ info.abs_no }}</p>
+  <p class="body">
+    {% if info.mailed %}收件通知已寄至 {{ info.email }}。{% else %}請記下摘要編號。{% endif %}
+    審查結果將於 {{ conf.review_notice }} 通知。如需修改，請於 {{ conf.deadlines.abstract | date }} 前來信 <a href="mailto:{{ conf.contact_email }}">{{ conf.contact_email }}</a> 並註明摘要編號。
+  </p>
+  <div class="paper">{{ abstract_doc(a, 'h2') }}</div>
+  <div class="actions" style="justify-content: center">
+    <a class="btn" href="{{ url_for('index') }}">回研討會首頁</a>
+    {% if st.registration_open %}<a class="btn btn-outline" href="{{ url_for('register') }}">報名年會</a>{% endif %}
+    <a class="btn btn-outline" href="{{ url_for('submit_abstract') }}">再繳交一篇</a>
+  </div>
+</div>
+{% endblock %}

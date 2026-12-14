@@ -29,15 +29,10 @@ DB_PATH = DATA_DIR / "registrations.sqlite3"
 TZ = ZoneInfo("Asia/Taipei")
 MAX_FILE = 10 * 1024 * 1024
 
-PRESENTATIONS = [
-    ("none", "不發表", "僅參加"),
-    ("oral", "口頭發表", "15 分鐘含問答"),
-    ("poster", "海報發表", "A0 直式"),
-]
-ABSTRACT_TYPES = {".pdf": [b"%PDF"], ".docx": [b"PK\x03\x04"]}
 STUDENT_ID_TYPES = {".pdf": [b"%PDF"], ".jpg": [b"\xff\xd8\xff"], ".jpeg": [b"\xff\xd8\xff"],
                     ".png": [b"\x89PNG\r\n\x1a\n"]}
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+CJK_RE = re.compile(r"[\u3400-\u9fff\uf900-\ufaff]")
 
 log = logging.getLogger("registration")
 logging.basicConfig(level=logging.INFO)
@@ -53,7 +48,7 @@ if _proxies:
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=_proxies, x_proto=_proxies, x_host=_proxies)
 app.config.update(
     SECRET_KEY=secret_key,
-    MAX_CONTENT_LENGTH=2 * MAX_FILE + 1024 * 1024,
+    MAX_CONTENT_LENGTH=MAX_FILE + 1024 * 1024,
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
     SESSION_COOKIE_SECURE=os.environ.get("COOKIE_SECURE", "false").lower() == "true",
@@ -93,6 +88,7 @@ def status(conf):
     return {
         "early": now < ends(d["early_bird"]),
         "abstract_open": now < ends(d["abstract"]),
+        "now": now,
         "registration_open": now < ends(d["registration"]),
     }
 
@@ -139,6 +135,21 @@ CREATE TABLE IF NOT EXISTS registrations (
   student_orig TEXT,
   fee INTEGER NOT NULL,
   early_bird INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS abstracts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  abs_no TEXT UNIQUE,
+  created_at TEXT NOT NULL,
+  type TEXT NOT NULL,
+  title TEXT NOT NULL,
+  authors TEXT NOT NULL,      -- JSON：[{name, affiliation, attending}]
+  body TEXT NOT NULL,
+  keywords TEXT NOT NULL,     -- JSON：["...", ...]
+  lang TEXT NOT NULL,         -- zh 或 en
+  contact_name TEXT NOT NULL,
+  contact_email TEXT NOT NULL,
+  published INTEGER NOT NULL DEFAULT 0
 );
 """
 
@@ -232,14 +243,13 @@ def send_mail(to, subject, body):
         server.send_message(msg)
 
 
-def confirmation_body(conf, r, pres_label, ident_label):
+def confirmation_body(conf, r, ident_label):
     lines = [
         f"{r['name']} 您好：",
         "",
         f"已收到您的「{conf['title']}」報名。",
         f"報名編號：{r['reg_no']}",
         f"身分：{ident_label}",
-        f"發表：{pres_label}" + (f"（{r['abstract_title']}）" if r["abstract_title"] else ""),
         f"應繳金額：{money(r['fee'])}" + ("（早鳥價）" if r["early_bird"] else ""),
         "",
         "繳費方式：",
@@ -253,10 +263,115 @@ def confirmation_body(conf, r, pres_label, ident_label):
     return "\n".join(lines)
 
 
+def abstract_mail_body(conf, a):
+    authors = "、".join(x["name"] + ("（參加年會）" if x["attending"] else "") for x in a["authors_raw"])
+    lines = [
+        f"{a['contact_name']} 您好：",
+        "",
+        f"已收到您為「{conf['title']}」繳交的摘要。",
+        f"摘要編號：{a['abs_no']}",
+        f"類型：{a['type']}",
+        f"標題：{a['title']}",
+        f"作者：{authors}",
+        "",
+        "如需修改內容，請於摘要截止日前來信並註明摘要編號。",
+        f"聯絡信箱：{conf['contact_email']}",
+        "",
+        conf["society"],
+    ]
+    return "\n".join(lines)
+
+
+def try_mail(to, subject, body, tag):
+    if not smtp_ready():
+        return False
+    try:
+        send_mail(to, subject, body)
+        return True
+    except Exception:
+        log.exception("寄信失敗：%s", tag)
+        return False
+
+
+# ---------- 摘要 ----------
+def abstract_conf(conf):
+    a = conf.get("abstract") or {}
+    return {
+        "types": a.get("types") or ["一般發表"],
+        "limit_zh": int(a.get("limit_zh", 400)),
+        "limit_en": int(a.get("limit_en", 300)),
+        "max_keywords": int(a.get("max_keywords", 5)),
+        "max_authors": int(a.get("max_authors", 20)),
+        "notes": a.get("notes") or [],
+        "template_file": a.get("template_file") or "",
+    }
+
+
+def count_abstract(text):
+    """含中文字時以字計（不含空白與換行），否則以英文字數計。回傳 (數量, 'zh' 或 'en')。"""
+    if CJK_RE.search(text):
+        return len(re.sub(r"\s", "", text)), "zh"
+    return len(text.split()), "en"
+
+
+def split_affs(text):
+    return [x.strip() for x in re.split(r"[;；]", text or "") if x.strip()]
+
+
+def author_layout(authors):
+    """把作者的單位去重並依出現順序編號，回傳 (作者列, 單位清單)。"""
+    affs, rows = [], []
+    for a in authors:
+        nums = []
+        for aff in split_affs(a["affiliation"]):
+            if aff not in affs:
+                affs.append(aff)
+            nums.append(affs.index(aff) + 1)
+        rows.append({"name": a["name"], "sup": ",".join(map(str, nums)), "attending": a["attending"]})
+    return rows, affs
+
+
+def abstract_view(row):
+    authors = json.loads(row["authors"])
+    rows, affs = author_layout(authors)
+    return {"id": row["id"], "abs_no": row["abs_no"], "type": row["type"], "title": row["title"],
+            "authors": rows, "authors_raw": authors, "affiliations": affs, "body": row["body"],
+            "keywords": json.loads(row["keywords"]), "lang": row["lang"],
+            "contact_name": row["contact_name"], "contact_email": row["contact_email"],
+            "created_at": row["created_at"], "published": bool(row["published"])}
+
+
+# ---------- 防灌表（報名與摘要共用） ----------
+def spam_gate(prefix, ts_key):
+    """回傳 (被擋下時的回應或 None, ip, 驗證碼是否正確, 是否送出太快)。"""
+    ip = request.remote_addr or "?"
+    conn = db()
+    if antispam.over_limit(conn, ip, prefix + "post", antispam.POSTS_PER_10MIN, 600) or \
+            antispam.over_limit(conn, ip, prefix + "success", antispam.SUCCESS_PER_HOUR, 3600):
+        return (render_template("message.html", heading="送出次數過多",
+                                text="這個網路在短時間內送出太多次，請稍後再試；如需協助請來信聯絡主辦單位。"), 429), ip, False, False
+    antispam.hit(conn, ip, prefix + "post")
+    if request.form.get(antispam.HONEYPOT_FIELD):
+        log.warning("誘餌欄位被填寫，拒絕：%s", ip)
+        abort(400, "無法送出，請重新整理頁面後再試。")
+    too_fast = time.time() - session.get(ts_key, 0) < antispam.MIN_FILL_SECONDS
+    captcha_ok = antispam.check_captcha(conn, app.config["SECRET_KEY"], session.pop("captcha_id", None),
+                                        request.form.get("captcha", ""))
+    return None, ip, captcha_ok, too_fast
+
+
+def captcha_error(errors, captcha_ok, too_fast):
+    if not captcha_ok:
+        errors["captcha"] = "驗證碼不正確或已過期，請輸入新的驗證碼。"
+    elif too_fast:
+        errors["captcha"] = "送出太快了，請確認資料後再送出一次。"
+
+
 # ---------- 頁面 ----------
 @app.get("/")
 def index():
-    return render_template("index.html")
+    ac = abstract_conf(load_conf())
+    return render_template("index.html", ac=ac, abstract_types=ac["types"])
 
 
 @app.get("/files/abstract-template")
@@ -290,34 +405,23 @@ def register():
     conf = load_conf()
     st = status(conf)
     if not st["registration_open"]:
-        return render_template("closed.html"), 410
+        return render_template("closed.html", what="報名"), 410
     fees = fee_table(conf, st["early"])
     form, errors = {}, {}
     if request.method == "POST":
         check_csrf()
-        ip = request.remote_addr or "?"
-        conn = db()
-        if antispam.over_limit(conn, ip, "post", antispam.POSTS_PER_10MIN, 600) or \
-                antispam.over_limit(conn, ip, "success", antispam.SUCCESS_PER_HOUR, 3600):
-            return render_template("message.html", heading="送出次數過多",
-                                   text="這個網路在短時間內送出太多次報名，請稍後再試；如需協助請來信聯絡主辦單位。"), 429
-        antispam.hit(conn, ip, "post")
-        if request.form.get(antispam.HONEYPOT_FIELD):
-            log.warning("誘餌欄位被填寫，拒絕：%s", ip)
-            abort(400, "無法送出報名，請重新整理頁面後再試。")
-        too_fast = time.time() - session.get("form_ts", 0) < antispam.MIN_FILL_SECONDS
-        captcha_ok = antispam.check_captcha(conn, app.config["SECRET_KEY"], session.pop("captcha_id", None),
-                                            request.form.get("captcha", ""))
+        blocked, ip, captcha_ok, too_fast = spam_gate("", "form_ts")
+        if blocked:
+            return blocked
         form = {k: (request.form.get(k) or "").strip() for k in
-                ["identity", "name", "email", "org", "job_title", "phone", "receipt_title",
-                 "meal", "presentation", "abstract_title", "authors", "keywords"]}
+                ["identity", "name", "email", "org", "job_title", "phone", "receipt_title", "meal"]}
         form["consent"] = request.form.get("consent") == "yes"
 
         for k, label in [("name", "姓名"), ("email", "電子郵件"), ("org", "服務單位／學校")]:
             if not form[k]:
                 errors[k] = f"請填寫{label}。"
         for k, v in form.items():
-            if isinstance(v, str) and len(v) > (2000 if k == "authors" else 300):
+            if isinstance(v, str) and len(v) > 300:
                 errors[k] = "內容過長。"
         if form["email"] and not EMAIL_RE.match(form["email"]):
             errors["email"] = "電子郵件格式不正確。"
@@ -325,87 +429,184 @@ def register():
             errors["identity"] = "請選擇身分別。"
         if form["meal"] not in conf["meals"]:
             errors["meal"] = "請選擇午餐。"
-        if form["presentation"] not in {p[0] for p in PRESENTATIONS}:
-            errors["presentation"] = "請選擇發表類型。"
-        presenting = form["presentation"] in ("oral", "poster")
-        if presenting and not st["abstract_open"]:
-            errors["presentation"] = "摘要投稿已截止，目前僅能以「不發表」報名。"
         if not form["consent"]:
             errors["consent"] = "請勾選同意個人資料使用。"
-        if not captcha_ok:
-            errors["captcha"] = "驗證碼不正確或已過期，請輸入新的驗證碼。"
-        elif too_fast:
-            errors["captcha"] = "送出太快了，請確認資料後再送出一次。"
+        captcha_error(errors, captcha_ok, too_fast)
 
-        abstract = student = None
-        if presenting:
-            if not form["abstract_title"]:
-                errors["abstract_title"] = "請填寫摘要題目。"
-            if not form["authors"]:
-                errors["authors"] = "請填寫作者。"
-            abstract = check_upload(request.files.get("abstract_file"), ABSTRACT_TYPES, "abstract_file", errors)
-            if abstract is None and "abstract_file" not in errors:
-                errors["abstract_file"] = "請上傳摘要檔案。"
-        else:
-            form["abstract_title"] = form["authors"] = form["keywords"] = ""
+        student = None
         if fees.get(form["identity"], {}).get("student"):
             student = check_upload(request.files.get("student_file"), STUDENT_ID_TYPES, "student_file", errors)
             if student is None and "student_file" not in errors:
                 errors["student_file"] = "請上傳學生證。"
 
         if not errors:
-            saved = []
+            s_name = None
             try:
-                a_name = save_upload(abstract[0], abstract[1]) if abstract else None
-                if a_name:
-                    saved.append(a_name)
                 s_name = save_upload(student[0], student[1]) if student else None
-                if s_name:
-                    saved.append(s_name)
                 conn = db()
                 with conn:
+                    # presentation 欄位保留給舊資料庫相容；摘要已改由「繳交摘要」表單處理
                     cur = conn.execute(
                         """INSERT INTO registrations (created_at, identity, name, email, org, job_title, phone,
-                           receipt_title, meal, presentation, abstract_title, authors, keywords, abstract_file,
-                           abstract_orig, student_file, student_orig, fee, early_bird)
-                           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                           receipt_title, meal, presentation, student_file, student_orig, fee, early_bird)
+                           VALUES (?,?,?,?,?,?,?,?,?,'none',?,?,?,?)""",
                         (dt.datetime.now(TZ).isoformat(timespec="seconds"), form["identity"], form["name"],
                          form["email"], form["org"], form["job_title"], form["phone"], form["receipt_title"],
-                         form["meal"], form["presentation"], form["abstract_title"], form["authors"],
-                         form["keywords"], a_name, abstract[2] if abstract else None, s_name,
-                         student[2] if student else None, fees[form["identity"]]["price"], int(st["early"])))
+                         form["meal"], s_name, student[2] if student else None,
+                         fees[form["identity"]]["price"], int(st["early"])))
                     reg_no = f"{conf['reg_prefix']}-{cur.lastrowid:04d}"
                     conn.execute("UPDATE registrations SET reg_no=? WHERE id=?", (reg_no, cur.lastrowid))
             except Exception:
-                for n in saved:
-                    (UPLOAD_DIR / n).unlink(missing_ok=True)
+                if s_name:
+                    (UPLOAD_DIR / s_name).unlink(missing_ok=True)
                 raise
             row = db().execute("SELECT * FROM registrations WHERE reg_no=?", (reg_no,)).fetchone()
-            pres_label = dict((p[0], p[1]) for p in PRESENTATIONS)[row["presentation"]]
-            mailed = False
-            if smtp_ready():
-                try:
-                    send_mail(row["email"], f"【報名確認】{conf['title']}（{reg_no}）",
-                              confirmation_body(conf, row, pres_label, fees[row["identity"]]["label"]))
-                    mailed = True
-                    notify = os.environ.get("ADMIN_NOTIFY_EMAIL")
-                    if notify:
-                        send_mail(notify, f"新報名 {reg_no}：{row['name']}（{pres_label}）",
-                                  f"{row['name']} / {row['org']} / {row['email']}\n{pres_label} {row['abstract_title'] or ''}")
-                except Exception:
-                    log.exception("寄送確認信失敗：%s", reg_no)
+            ident = fees[row["identity"]]["label"]
+            mailed = try_mail(row["email"], f"【報名確認】{conf['title']}（{reg_no}）",
+                              confirmation_body(conf, row, ident), reg_no)
+            notify = os.environ.get("ADMIN_NOTIFY_EMAIL")
+            if mailed and notify:
+                try_mail(notify, f"新報名 {reg_no}：{row['name']}（{ident}）",
+                         f"{row['name']} / {row['org']} / {row['email']}", reg_no)
             antispam.hit(db(), ip, "success")
-            session["done"] = {"reg_no": reg_no, "fee": row["fee"], "mailed": mailed,
-                               "presenting": presenting, "email": row["email"]}
+            session["done"] = {"reg_no": reg_no, "fee": row["fee"], "mailed": mailed, "email": row["email"]}
             return redirect(url_for("done"))
 
     session["form_ts"] = time.time()
     if not form:
-        form = {"identity": conf["fees"][0]["id"], "meal": conf["meals"][0],
-                "presentation": "poster" if st["abstract_open"] else "none"}
+        form = {"identity": conf["fees"][0]["id"], "meal": conf["meals"][0]}
     return render_template("register.html", form=form, errors=errors, fees=fees,
-                           fees_json=json.dumps(fees, ensure_ascii=False),
-                           presentations=PRESENTATIONS), (400 if errors else 200)
+                           fees_json=json.dumps(fees, ensure_ascii=False)), (400 if errors else 200)
+
+
+@app.route("/abstract", methods=["GET", "POST"])
+def submit_abstract():
+    conf = load_conf()
+    st = status(conf)
+    ac = abstract_conf(conf)
+    if not st["abstract_open"]:
+        return render_template("closed.html", what="摘要繳交"), 410
+    form, errors = {}, {}
+    if request.method == "POST":
+        check_csrf()
+        blocked, ip, captcha_ok, too_fast = spam_gate("abs_", "abs_form_ts")
+        if blocked:
+            return blocked
+        form = {k: (request.form.get(k) or "").strip() for k in
+                ["type", "title", "body", "contact_name", "contact_email"]}
+        form["body"] = (request.form.get("body") or "").replace("\r\n", "\n").strip()
+        form["consent"] = request.form.get("consent") == "yes"
+        names = request.form.getlist("author_name")
+        affs = request.form.getlist("author_aff")
+        attend = set(request.form.getlist("author_attend"))
+        authors = []
+        for i, (n, a) in enumerate(zip(names, affs)):
+            n, a = n.strip(), a.strip()
+            if n or a:
+                authors.append({"name": n, "affiliation": a, "attending": str(i) in attend})
+        form["authors"] = authors
+        form["keywords"] = [k.strip() for k in request.form.getlist("keyword")][:ac["max_keywords"]]
+        keywords = [k for k in form["keywords"] if k]
+
+        if form["type"] not in ac["types"]:
+            errors["type"] = "請選擇摘要類型。"
+        if not form["title"]:
+            errors["title"] = "請填寫標題。"
+        elif len(form["title"]) > 300:
+            errors["title"] = "標題過長。"
+        if not authors:
+            errors["authors"] = "請至少填寫一位作者。"
+        elif len(authors) > ac["max_authors"]:
+            errors["authors"] = f"作者最多 {ac['max_authors']} 位。"
+        elif any(not a["name"] or not a["affiliation"] for a in authors):
+            errors["authors"] = "每位作者都需要填寫姓名與單位。"
+        elif any(len(a["name"]) > 100 or len(a["affiliation"]) > 300 for a in authors):
+            errors["authors"] = "作者姓名或單位過長。"
+        elif not any(a["attending"] for a in authors):
+            errors["authors"] = "請勾選至少一位參加年會的作者（摘要中會在姓名下方加底線）。"
+        n, lang = count_abstract(form["body"])
+        if not form["body"]:
+            errors["body"] = "請填寫摘要內容。"
+        elif lang == "zh" and n > ac["limit_zh"]:
+            errors["body"] = f"中文摘要以 {ac['limit_zh']} 字為限，目前 {n} 字。"
+        elif lang == "en" and n > ac["limit_en"]:
+            errors["body"] = f"英文摘要以 {ac['limit_en']} 字為限，目前 {n} 字。"
+        if any(len(k) > 60 for k in keywords):
+            errors["keywords"] = "每個關鍵字請在 60 字以內。"
+        if not form["contact_name"]:
+            errors["contact_name"] = "請填寫聯絡人姓名。"
+        if not EMAIL_RE.match(form["contact_email"]):
+            errors["contact_email"] = "請填寫正確的電子郵件。"
+        if len(form["contact_name"]) > 100 or len(form["contact_email"]) > 200:
+            errors["contact_name"] = "內容過長。"
+        if not form["consent"]:
+            errors["consent"] = "請勾選同意個人資料使用。"
+        captcha_error(errors, captcha_ok, too_fast)
+
+        if not errors:
+            conn = db()
+            with conn:
+                cur = conn.execute(
+                    """INSERT INTO abstracts (created_at, type, title, authors, body, keywords, lang,
+                       contact_name, contact_email) VALUES (?,?,?,?,?,?,?,?,?)""",
+                    (dt.datetime.now(TZ).isoformat(timespec="seconds"), form["type"], form["title"],
+                     json.dumps(authors, ensure_ascii=False), form["body"],
+                     json.dumps(keywords, ensure_ascii=False), lang, form["contact_name"], form["contact_email"]))
+                abs_no = f"{conf['reg_prefix']}-A{cur.lastrowid:03d}"
+                conn.execute("UPDATE abstracts SET abs_no=? WHERE id=?", (abs_no, cur.lastrowid))
+            a = abstract_view(db().execute("SELECT * FROM abstracts WHERE abs_no=?", (abs_no,)).fetchone())
+            mailed = try_mail(a["contact_email"], f"【摘要收件】{conf['title']}（{abs_no}）",
+                              abstract_mail_body(conf, a), abs_no)
+            notify = os.environ.get("ADMIN_NOTIFY_EMAIL")
+            if mailed and notify:
+                try_mail(notify, f"新摘要 {abs_no}：{a['title']}", f"{a['type']}\n{a['contact_name']} / {a['contact_email']}", abs_no)
+            antispam.hit(db(), ip, "abs_success")
+            session["abs_done"] = {"abs_no": abs_no, "mailed": mailed, "email": a["contact_email"]}
+            return redirect(url_for("abstract_done"))
+
+    session["abs_form_ts"] = time.time()
+    if not form:
+        form = {"type": "", "authors": [], "keywords": []}
+    rows = list(form["authors"])
+    while len(rows) < 3:
+        rows.append({"name": "", "affiliation": "", "attending": False})
+    kws = list(form["keywords"]) + [""] * ac["max_keywords"]
+    return render_template("abstract_form.html", form=form, errors=errors, ac=ac, author_rows=rows,
+                           keyword_rows=kws[:ac["max_keywords"]]), (400 if errors else 200)
+
+
+@app.get("/abstract/done")
+def abstract_done():
+    info = session.get("abs_done")
+    if not info:
+        return redirect(url_for("submit_abstract"))
+    row = db().execute("SELECT * FROM abstracts WHERE abs_no=?", (info["abs_no"],)).fetchone()
+    if not row:
+        return redirect(url_for("submit_abstract"))
+    return render_template("abstract_done.html", info=info, a=abstract_view(row))
+
+
+def published_abstracts():
+    conf = load_conf()
+    order = {t: i for i, t in enumerate(abstract_conf(conf)["types"])}
+    rows = [abstract_view(r) for r in db().execute("SELECT * FROM abstracts WHERE published=1 ORDER BY id")]
+    groups = {}
+    for a in sorted(rows, key=lambda a: (order.get(a["type"], 99), a["id"])):
+        groups.setdefault(a["type"], []).append(a)
+    return groups
+
+
+@app.get("/abstracts")
+def abstracts():
+    return render_template("abstracts.html", groups=published_abstracts())
+
+
+@app.get("/abstracts/<abs_no>")
+def abstract_page(abs_no):
+    row = db().execute("SELECT * FROM abstracts WHERE abs_no=? AND published=1", (abs_no,)).fetchone()
+    if not row:
+        abort(404)
+    return render_template("abstract_page.html", a=abstract_view(row))
 
 
 @app.get("/register/done")
@@ -450,11 +651,28 @@ def admin():
         return r
     rows = db().execute("SELECT * FROM registrations ORDER BY id DESC").fetchall()
     labels = {f["id"]: f["label"] for f in load_conf()["fees"]}
-    pres = {p[0]: p[1] for p in PRESENTATIONS}
-    counts = {"total": len(rows), "oral": sum(r["presentation"] == "oral" for r in rows),
-              "poster": sum(r["presentation"] == "poster" for r in rows),
-              "fee": sum(r["fee"] for r in rows)}
-    return render_template("admin.html", rows=rows, labels=labels, pres=pres, counts=counts)
+    n_abs = db().execute("SELECT COUNT(*) FROM abstracts").fetchone()[0]
+    counts = {"total": len(rows), "fee": sum(r["fee"] for r in rows), "abstracts": n_abs}
+    return render_template("admin.html", rows=rows, labels=labels, counts=counts)
+
+
+def csv_safe(v):
+    # 避免 Excel 把使用者輸入的 =、+、-、@ 開頭內容當成公式執行
+    if isinstance(v, str) and v[:1] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + v
+    return v
+
+
+def csv_response(header, rows, name):
+    buf = io.StringIO()
+    buf.write("\ufeff")  # 讓 Excel 正確顯示中文
+    w = csv.writer(buf)
+    w.writerow(header)
+    for r in rows:
+        w.writerow([csv_safe(v) for v in r])
+    stamp = dt.datetime.now(TZ).strftime("%Y%m%d-%H%M")
+    return Response(buf.getvalue(), mimetype="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f"attachment; filename={name}-{stamp}.csv"})
 
 
 @app.get("/admin/export.csv")
@@ -463,38 +681,82 @@ def admin_export():
         return r
     rows = db().execute("SELECT * FROM registrations ORDER BY id").fetchall()
     labels = {f["id"]: f["label"] for f in load_conf()["fees"]}
-    pres = {p[0]: p[1] for p in PRESENTATIONS}
-    buf = io.StringIO()
-    buf.write("﻿")  # 讓 Excel 正確顯示中文
-    w = csv.writer(buf)
-    w.writerow(["報名編號", "報名時間", "身分", "姓名", "電子郵件", "單位", "職稱", "手機", "收據抬頭", "午餐",
-                "發表類型", "摘要題目", "作者", "關鍵字", "摘要檔名", "學生證檔名", "應繳金額", "早鳥"])
-    def safe(v):
-        # 避免 Excel 把報名者輸入的 =、+、-、@ 開頭內容當成公式執行
-        if isinstance(v, str) and v[:1] in ("=", "+", "-", "@", "\t", "\r"):
-            return "'" + v
-        return v
+    return csv_response(
+        ["報名編號", "報名時間", "身分", "姓名", "電子郵件", "單位", "職稱", "手機", "收據抬頭", "午餐",
+         "學生證檔名", "應繳金額", "早鳥"],
+        [[x["reg_no"], x["created_at"], labels.get(x["identity"], x["identity"]), x["name"], x["email"],
+          x["org"], x["job_title"], x["phone"], x["receipt_title"], x["meal"], x["student_orig"],
+          x["fee"], "是" if x["early_bird"] else "否"] for x in rows],
+        "registrations")
 
-    for x in rows:
-        w.writerow([safe(v) for v in [x["reg_no"], x["created_at"], labels.get(x["identity"], x["identity"]), x["name"], x["email"],
-                    x["org"], x["job_title"], x["phone"], x["receipt_title"], x["meal"], pres.get(x["presentation"]),
-                    x["abstract_title"], x["authors"], x["keywords"], x["abstract_orig"], x["student_orig"],
-                    x["fee"], "是" if x["early_bird"] else "否"]])
-    stamp = dt.datetime.now(TZ).strftime("%Y%m%d-%H%M")
-    return Response(buf.getvalue(), mimetype="text/csv; charset=utf-8",
-                    headers={"Content-Disposition": f"attachment; filename=registrations-{stamp}.csv"})
+
+@app.get("/admin/abstracts")
+def admin_abstracts():
+    if (r := require_admin()):
+        return r
+    items = [abstract_view(x) for x in db().execute("SELECT * FROM abstracts ORDER BY id DESC")]
+    return render_template("admin_abstracts.html", items=items,
+                           published=sum(a["published"] for a in items))
+
+
+@app.post("/admin/abstracts/<int:aid>/publish")
+def admin_abstract_publish(aid):
+    if (r := require_admin()):
+        return r
+    check_csrf()
+    value = 1 if request.form.get("published") == "1" else 0
+    with db() as conn:
+        conn.execute("UPDATE abstracts SET published=? WHERE id=?", (value, aid))
+    return redirect(url_for("admin_abstracts") + f"#a{aid}")
+
+
+@app.get("/admin/abstracts/<int:aid>")
+def admin_abstract_view(aid):
+    if (r := require_admin()):
+        return r
+    row = db().execute("SELECT * FROM abstracts WHERE id=?", (aid,)).fetchone()
+    if not row:
+        abort(404)
+    return render_template("abstract_page.html", a=abstract_view(row), admin=True)
+
+
+@app.get("/admin/abstracts/print")
+def admin_abstracts_print():
+    if (r := require_admin()):
+        return r
+    only = request.args.get("only") == "published"
+    sql = "SELECT * FROM abstracts" + (" WHERE published=1" if only else "") + " ORDER BY id"
+    order = {t: i for i, t in enumerate(abstract_conf(load_conf())["types"])}
+    items = sorted((abstract_view(x) for x in db().execute(sql)), key=lambda a: (order.get(a["type"], 99), a["id"]))
+    return render_template("abstracts_print.html", items=items)
+
+
+@app.get("/admin/abstracts.csv")
+def admin_abstracts_csv():
+    if (r := require_admin()):
+        return r
+    rows = []
+    for x in db().execute("SELECT * FROM abstracts ORDER BY id"):
+        a = abstract_view(x)
+        rows.append([a["abs_no"], a["created_at"], a["type"], a["title"],
+                     "、".join(f"{p['name']}{p['sup']}" + ("*" if p["attending"] else "") for p in a["authors"]),
+                     "；".join(f"{i}. {t}" for i, t in enumerate(a["affiliations"], 1)),
+                     "、".join(a["keywords"]), a["body"], a["contact_name"], a["contact_email"],
+                     "是" if a["published"] else "否"])
+    return csv_response(["摘要編號", "繳交時間", "類型", "標題", "作者（*為參加年會）", "單位", "關鍵字", "摘要",
+                         "聯絡人", "聯絡信箱", "已公開"], rows, "abstracts")
 
 
 @app.get("/admin/file/<int:rid>/<kind>")
 def admin_file(rid, kind):
     if (r := require_admin()):
         return r
-    if kind not in ("abstract", "student"):
+    if kind != "student":
         abort(404)
     row = db().execute("SELECT * FROM registrations WHERE id=?", (rid,)).fetchone()
     if not row or not row[f"{kind}_file"]:
         abort(404)
     stored = UPLOAD_DIR / os.path.basename(row[f"{kind}_file"])
     ext = os.path.splitext(stored.name)[1]
-    download = f"{row['reg_no']}-{'摘要' if kind == 'abstract' else '學生證'}{ext}"
+    download = f"{row['reg_no']}-學生證{ext}"
     return send_file(stored, as_attachment=True, download_name=download)

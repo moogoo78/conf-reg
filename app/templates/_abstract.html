@@ -1,0 +1,14 @@
+{# 摘要的「輸出格式」：標題置中粗體、作者上標單位編號、參加年會者加底線、單位清單、內文、關鍵字。
+   公開頁、繳交完成頁、管理預覽與列印共用。 #}
+{% macro abstract_doc(a, heading='h1') %}
+{% set zh = a.lang == 'zh' %}
+<article class="abs-doc{{ ' zh' if zh else ' en' }}" lang="{{ 'zh-Hant' if zh else 'en' }}">
+  <{{ heading }} class="abs-title">{{ a.title }}</{{ heading }}>
+  <p class="abs-authors">{% for p in a.authors %}<span{% if p.attending %} class="attending"{% endif %}>{{ p.name }}</span><sup>{{ p.sup }}</sup>{% if not loop.last %}{{ '、' if zh else ', ' }}{% endif %}{% endfor %}</p>
+  <ul class="abs-affs">
+    {% for t in a.affiliations %}<li>{{ loop.index }}. {{ t }}</li>{% endfor %}
+  </ul>
+  <div class="abs-body">{{ a.body }}</div>
+  {% if a.keywords %}<p class="abs-kw"><strong>{{ '關鍵字：' if zh else 'Keywords: ' }}</strong>{{ a.keywords | join('、' if zh else ', ') }}</p>{% endif %}
+</article>
+{% endmacro %}

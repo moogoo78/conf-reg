@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}摘要{% endblock %}
+{% block nav %}<a href="{{ url_for('index') }}" style="margin-left: auto; padding: 10px 0">← 回研討會首頁</a>{% endblock %}
+{% block main %}
+<div class="wrap section last">
+  <div>
+    <h1 class="serif page-h">摘要</h1>
+    <p class="note">{{ conf.title }} · {{ conf.date_text }}</p>
+  </div>
+  {% for type, items in groups.items() %}
+  <section class="abs-group">
+    <h2 class="serif">{{ type }}</h2>
+    <ul class="abs-list">
+      {% for a in items %}
+      <li>
+        <a href="{{ url_for('abstract_page', abs_no=a.abs_no) }}">
+          <span class="t">{{ a.title }}</span>
+          <span class="who">{% for p in a.authors %}{{ p.name }}{% if not loop.last %}{{ '、' if a.lang == 'zh' else ', ' }}{% endif %}{% endfor %}</span>
+        </a>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% else %}
+  <div class="card"><p class="body">摘要審查完成後會公布在這裡。{% if st.abstract_open %}<a href="{{ url_for('submit_abstract') }}">繳交摘要</a>截止日為 {{ conf.deadlines.abstract | date }}。{% endif %}</p></div>
+  {% endfor %}
+</div>
+{% endblock %}

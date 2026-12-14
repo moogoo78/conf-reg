@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% block title %}報名已截止{% endblock %}
+{% block title %}{{ what }}已截止{% endblock %}
 {% block main %}
 <div class="message">
-  <h1 class="serif">報名已截止</h1>
-  <p class="body">{{ conf.title }} 的線上報名已於 {{ conf.deadlines.registration | date }} 截止。如有需要，請來信 <a href="mailto:{{ conf.contact_email }}">{{ conf.contact_email }}</a>。</p>
+  <h1 class="serif">{{ what }}已截止</h1>
+  <p class="body">{{ conf.title }} 的{{ what }}已於 {{ (conf.deadlines.abstract if what == '摘要繳交' else conf.deadlines.registration) | date }} 截止。如有需要，請來信 <a href="mailto:{{ conf.contact_email }}">{{ conf.contact_email }}</a>。</p>
   <a class="btn" href="{{ url_for('index') }}">回研討會首頁</a>
 </div>
 {% endblock %}

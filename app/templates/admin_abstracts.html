@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}摘要管理{% endblock %}
+{% block nav %}{% include "_admin_nav.html" %}{% endblock %}
+{% block main %}
+<div class="wrap admin">
+  <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px">
+    <h1 class="serif" style="font-size: 30px">摘要</h1>
+    <div class="actions">
+      <a class="btn btn-sm btn-outline" href="{{ url_for('admin_abstracts_print') }}" target="_blank">列印全部</a>
+      <a class="btn btn-sm btn-outline" href="{{ url_for('admin_abstracts_print', only='published') }}" target="_blank">列印已公開</a>
+      <a class="btn btn-sm" href="{{ url_for('admin_abstracts_csv') }}">下載 CSV</a>
+    </div>
+  </div>
+  <div class="stats">
+    <div class="card"><span class="note">已繳交</span><br><strong>{{ items|length }}</strong></div>
+    <div class="card"><span class="note">已公開</span><br><strong>{{ published }}</strong></div>
+  </div>
+  <p class="note">「公開」後摘要會出現在網站的摘要頁面，任何人都看得到；聯絡人信箱不會公開。</p>
+  <div class="table-box">
+    <table>
+      <thead><tr><th>編號</th><th>時間</th><th>類型</th><th>標題</th><th>聯絡人</th><th>狀態</th></tr></thead>
+      <tbody>
+      {% for a in items %}
+      <tr id="a{{ a.id }}">
+        <td><a href="{{ url_for('admin_abstract_view', aid=a.id) }}">{{ a.abs_no }}</a></td>
+        <td>{{ a.created_at[:16].replace('T', ' ') }}</td>
+        <td>{{ a.type }}</td>
+        <td class="wrap-cell"><a href="{{ url_for('admin_abstract_view', aid=a.id) }}">{{ a.title }}</a></td>
+        <td>{{ a.contact_name }}<br><a href="mailto:{{ a.contact_email }}">{{ a.contact_email }}</a></td>
+        <td>
+          <form method="post" action="{{ url_for('admin_abstract_publish', aid=a.id) }}">
+            <input type="hidden" name="csrf" value="{{ csrf_token }}">
+            <input type="hidden" name="published" value="{{ '0' if a.published else '1' }}">
+            {% if a.published %}<span class="pill on">已公開</span> <button class="link-btn">取消公開</button>
+            {% else %}<span class="pill">未公開</span> <button class="link-btn">公開</button>{% endif %}
+          </form>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="6" class="note">目前還沒有摘要。</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -3,7 +3,8 @@
 <div class="nav-links">
   <a href="#info">會議資訊</a>
   <a href="#agenda">議程</a>
-  <a href="#abstract">摘要投稿</a>
+  <a href="#abstract">摘要繳交</a>
+  <a href="{{ url_for('abstracts') }}">摘要</a>
   <a href="#fees">報名費用</a>
   <a href="#venue">交通</a>
 </div>
@@ -22,7 +23,8 @@
       {% else %}
         <span class="btn btn-outline" aria-disabled="true">報名已截止</span>
       {% endif %}
-      <a class="btn btn-outline" href="#abstract">摘要投稿說明</a>
+      {% if st.abstract_open %}<a class="btn btn-outline" href="{{ url_for('submit_abstract') }}">繳交摘要</a>
+      {% else %}<a class="btn btn-outline" href="{{ url_for('abstracts') }}">瀏覽摘要</a>{% endif %}
     </div>
   </div>
   <figure class="specimen">
@@ -73,16 +75,27 @@
 <section class="wrap section" id="abstract">
   <div class="split">
     <div class="intro">
-      <h2 class="serif">摘要投稿</h2>
-      <p class="body">口頭與海報發表皆需於報名時上傳摘要。審查結果將於 {{ conf.review_notice }} 以電子郵件通知。</p>
-      {% if not st.abstract_open %}<p class="err">摘要投稿已於 {{ conf.deadlines.abstract | date }} 截止。</p>{% endif %}
+      <h2 class="serif">摘要繳交</h2>
+      <p class="body">在網站上直接填寫，不需上傳檔案。繳交摘要與報名年會分開進行。審查結果將於 {{ conf.review_notice }} 以電子郵件通知。</p>
+      {% if st.abstract_open %}
+      <div class="actions"><a class="btn" href="{{ url_for('submit_abstract') }}">繳交摘要</a></div>
+      {% else %}
+      <p class="err">摘要繳交已於 {{ conf.deadlines.abstract | date }} 截止。</p>
+      <div class="actions"><a class="btn btn-outline" href="{{ url_for('abstracts') }}">瀏覽摘要</a></div>
+      {% endif %}
     </div>
     <ol class="steps grid">
-      <li class="card"><strong>1 格式</strong>中文或英文，{{ conf.abstract.limit }}，含題目、作者、單位、關鍵字。</li>
-      <li class="card"><strong>2 檔案</strong>PDF 或 Word（.docx），單檔 10 MB 以內。{% if conf.abstract.template_file %}<a href="{{ url_for('abstract_template') }}">下載摘要範本</a>{% endif %}</li>
-      <li class="card"><strong>3 上傳</strong>於線上報名表選擇發表類型並上傳，截止日 {{ conf.deadlines.abstract | date }}。</li>
+      <li class="card"><strong>1 類型</strong>{{ abstract_types | join('、') }}。</li>
+      <li class="card"><strong>2 內容</strong>標題、作者與單位（參加年會者姓名加底線）、摘要（中文 {{ ac.limit_zh }} 字／英文 {{ ac.limit_en }} words 以內）、關鍵字最多 {{ ac.max_keywords }} 個。</li>
+      <li class="card"><strong>3 截止</strong>{{ conf.deadlines.abstract | date }} 23:59 前送出。送出後會顯示摘要編號與排版結果。</li>
     </ol>
   </div>
+  {% if ac.notes %}
+  <div class="card">
+    <h3 class="notes-h">發表注意事項</h3>
+    <ul class="notes">{% for n in ac.notes %}<li>{{ n }}</li>{% endfor %}</ul>
+  </div>
+  {% endif %}
 </section>
 
 <section class="wrap section" id="fees">

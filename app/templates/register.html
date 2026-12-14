@@ -12,7 +12,7 @@
 
 {% block main %}
 <div class="wrap form-page">
-  <form method="post" enctype="multipart/form-data" novalidate id="reg-form" data-fees='{{ fees_json }}'>
+  <form method="post" enctype="multipart/form-data" novalidate id="reg-form" class="js-form" data-fees='{{ fees_json }}'>
     <input type="hidden" name="csrf" value="{{ csrf_token }}">
     <div>
       <h1 class="serif">線上報名</h1>
@@ -20,7 +20,7 @@
     </div>
 
     {% if errors %}
-    <div class="err-box" role="alert">有 {{ errors|length }} 個欄位需要修正，請查看下方紅字。{% if form.presentation in ['oral','poster'] or (fees.get(form.identity) or {}).student %}送出前請重新選擇要上傳的檔案。{% endif %}</div>
+    <div class="err-box" role="alert">有 {{ errors|length }} 個欄位需要修正，請查看下方紅字。{% if (fees.get(form.identity) or {}).student %}送出前請重新選擇學生證檔案。{% endif %}</div>
     {% endif %}
 
     <fieldset>
@@ -60,52 +60,7 @@
       </div>
     </fieldset>
 
-    <fieldset>
-      <legend>3　發表與摘要上傳</legend>
-      {% if not st.abstract_open %}<p class="note">摘要投稿已於 {{ conf.deadlines.abstract | date }} 截止，目前僅開放「不發表」報名。</p>{% endif %}
-      <div class="choices">
-        {% for id, label, hint in presentations %}
-        <label class="choice">
-          <input type="radio" name="presentation" value="{{ id }}"{% if form.presentation == id %} checked{% endif %}{% if id != 'none' and not st.abstract_open %} disabled{% endif %}>
-          <span class="box"><span class="name">{{ label }}</span><span class="sub">{{ hint }}</span></span>
-        </label>
-        {% endfor %}
-      </div>
-      {{ err('presentation') }}
-      <div id="abstract-block" style="display: flex; flex-direction: column; gap: 16px"{% if form.presentation not in ['oral', 'poster'] %} hidden{% endif %}>
-        {{ text('abstract_title', '摘要題目', required=true) }}
-        {{ text('authors', '作者（發表者請標 *）', required=true, placeholder='王小明*、陳大華') }}
-        {{ text('keywords', '關鍵字', placeholder='以頓號分隔，3–5 個') }}
-        <div class="field">
-          <span>摘要檔案 *（PDF 或 .docx，10 MB 以內）</span>
-          <label class="drop" id="drop">
-            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: var(--accent)"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
-            <span class="fname" id="fname">拖曳或選擇摘要檔案</span>
-            <span class="hint">點選這裡選擇檔案，或把檔案拖進來</span>
-            <input type="file" name="abstract_file" id="abstract-file" accept=".pdf,.docx">
-          </label>
-          {% if conf.abstract.template_file %}<a href="{{ url_for('abstract_template') }}" style="font-size: 14px">下載摘要範本</a>{% endif %}
-          {{ err('abstract_file') }}
-        </div>
-      </div>
-    </fieldset>
-
-    <fieldset>
-      <legend>4　驗證</legend>
-      <div class="captcha">
-        <img src="{{ url_for('captcha_image') }}" id="captcha-img" width="200" height="70" alt="驗證碼圖片：請輸入圖中的 5 位數字">
-        <button type="button" class="btn btn-outline btn-sm" id="captcha-refresh" hidden>換一張</button>
-      </div>
-      <label class="field" style="max-width: 240px">請輸入上圖的 5 位數字 *
-        <input type="text" name="captcha" inputmode="numeric" autocomplete="off" maxlength="10" required{% if errors.captcha %} aria-invalid="true" aria-describedby="err-captcha"{% endif %}>
-        {{ err('captcha') }}
-      </label>
-      <p class="note">看不清楚可以按「換一張」。無法使用圖片驗證碼的話，請來信 <a href="mailto:{{ conf.contact_email }}">{{ conf.contact_email }}</a> 協助報名。</p>
-    </fieldset>
-
-    <div class="hp" aria-hidden="true">
-      <label>請勿填寫此欄 <input type="text" name="website" tabindex="-1" autocomplete="off"></label>
-    </div>
+    {% include "_captcha.html" %}
 
     <div>
       <label class="consent"><input type="checkbox" name="consent" value="yes"{% if form.consent %} checked{% endif %}> 我同意主辦單位為會議行政之目的蒐集與使用上述個人資料。</label>
@@ -117,12 +72,14 @@
   <aside class="summary" aria-live="polite">
     <h2 class="serif">報名摘要</h2>
     <div class="row"><span>身分</span><span id="s-identity">{{ fees[form.identity].label if form.identity in fees else '—' }}</span></div>
-    <div class="row"><span>發表</span><span id="s-pres">—</span></div>
-    <div class="row"><span>摘要</span><span id="s-file" style="text-align: right; overflow-wrap: anywhere">—</span></div>
     <div class="row total"><span style="color: var(--ink); font-weight: 500">應繳金額</span><strong class="serif" id="s-price">{{ fees[form.identity].price | money if form.identity in fees else '—' }}</strong></div>
     <p class="note" style="font-size: 13px">{% if st.early %}早鳥價適用至 {{ conf.deadlines.early_bird | date }}。{% endif %}送出後會顯示報名編號與繳費方式。</p>
+    {% if st.abstract_open %}<p class="note" style="font-size: 13px">要發表的話，摘要請另外<a href="{{ url_for('submit_abstract') }}">線上繳交</a>。</p>{% endif %}
   </aside>
 </div>
 {% endblock %}
 
-{% block scripts %}<script src="{{ url_for('static', filename='register.js') }}"></script>{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='form.js') }}"></script>
+<script src="{{ url_for('static', filename='register.js') }}"></script>
+{% endblock %}

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "_abstract.html" import abstract_doc %}
+{% block title %}{{ a.title }}{% endblock %}
+{% block nav %}
+{% if admin %}<a href="{{ url_for('admin_abstracts') }}" style="margin-left: auto; padding: 10px 0">← 摘要管理</a>
+{% else %}<a href="{{ url_for('abstracts') }}" style="margin-left: auto; padding: 10px 0">← 所有摘要</a>{% endif %}
+{% endblock %}
+{% block main %}
+<div class="wrap section last abs-page">
+  <p class="note">{{ a.type }} · {{ a.abs_no }}</p>
+  {% if admin %}
+  <div class="card admin-meta">
+    <span>聯絡人：{{ a.contact_name }}　<a href="mailto:{{ a.contact_email }}">{{ a.contact_email }}</a></span>
+    <span>繳交時間：{{ a.created_at[:16].replace('T', ' ') }}</span>
+    <span>{{ '已公開' if a.published else '未公開' }}</span>
+  </div>
+  {% endif %}
+  <div class="paper">{{ abstract_doc(a) }}</div>
+</div>
+{% endblock %}

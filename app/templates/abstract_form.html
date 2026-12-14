@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% block title %}繳交摘要{% endblock %}
+{% block nav %}<a href="{{ url_for('index') }}" style="margin-left: auto; padding: 10px 0">← 回研討會首頁</a>{% endblock %}
+
+{% macro err(name) %}{% if errors[name] %}<p class="err" id="err-{{ name }}">{{ errors[name] }}</p>{% endif %}{% endmacro %}
+{% macro inv(name) %}{% if errors[name] %} aria-invalid="true" aria-describedby="err-{{ name }}"{% endif %}{% endmacro %}
+
+{% block main %}
+<div class="wrap form-page">
+  <form method="post" novalidate id="abs-form" class="js-form"
+        data-limit-zh="{{ ac.limit_zh }}" data-limit-en="{{ ac.limit_en }}" data-max-authors="{{ ac.max_authors }}">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <div>
+      <h1 class="serif">繳交摘要</h1>
+      <p class="note" style="font-size: 16px">{{ conf.title }} · 截止 {{ conf.deadlines.abstract | date }}</p>
+      <p class="note">直接在下方填寫，不需上傳檔案。繳交摘要與報名年會分開進行；要參加年會請另外<a href="{{ url_for('register') }}">報名</a>。</p>
+    </div>
+
+    {% if errors %}<div class="err-box" role="alert">有 {{ errors|length }} 個欄位需要修正，請查看下方紅字。</div>{% endif %}
+
+    <fieldset>
+      <legend>1　摘要類型</legend>
+      <div class="choices">
+        {% for t in ac.types %}
+        <label class="choice">
+          <input type="radio" name="type" value="{{ t }}"{% if form.type == t %} checked{% endif %}>
+          <span class="box"><span class="name">{{ t }}</span></span>
+        </label>
+        {% endfor %}
+      </div>
+      {{ err('type') }}
+    </fieldset>
+
+    <fieldset>
+      <legend>2　標題</legend>
+      <label class="field">摘要標題 *
+        <input type="text" name="title" value="{{ form.title or '' }}" maxlength="300" required{{ inv('title') }}>
+        {{ err('title') }}
+      </label>
+    </fieldset>
+
+    <fieldset>
+      <legend>3　作者與單位</legend>
+      <p class="note">依作者順序填寫。同一位作者有多個單位時，以分號「；」分隔。勾選「參加年會」的作者，在摘要中會於姓名下方加底線。</p>
+      <div id="authors" class="authors">
+        {% for a in author_rows %}
+        <div class="author-row">
+          <span class="author-no">{{ loop.index }}</span>
+          <label class="field">姓名
+            <input type="text" name="author_name" value="{{ a.name }}" maxlength="100" autocomplete="off">
+          </label>
+          <label class="field">單位與系所
+            <input type="text" name="author_aff" value="{{ a.affiliation }}" maxlength="300" autocomplete="off">
+          </label>
+          <label class="attend"><input type="checkbox" name="author_attend" value="{{ loop.index0 }}"{% if a.attending %} checked{% endif %}> 參加年會</label>
+          <button type="button" class="link-btn remove-author" hidden aria-label="移除第 {{ loop.index }} 位作者">移除</button>
+        </div>
+        {% endfor %}
+      </div>
+      <button type="button" class="btn btn-outline btn-sm" id="add-author" hidden style="align-self: flex-start">＋ 新增作者</button>
+      {{ err('authors') }}
+    </fieldset>
+
+    <fieldset>
+      <legend>4　摘要內容</legend>
+      <label class="field">摘要 *（中文 {{ ac.limit_zh }} 字／英文 {{ ac.limit_en }} words 以內）
+        <textarea name="body" rows="12" maxlength="6000" required{{ inv('body') }}>{{ form.body or '' }}</textarea>
+        <span class="counter" id="counter" aria-live="polite"></span>
+        {{ err('body') }}
+      </label>
+      <div class="field">關鍵字（最多 {{ ac.max_keywords }} 個，選填）
+        <div class="keywords">
+          {% for k in keyword_rows %}
+          <input type="text" name="keyword" value="{{ k }}" maxlength="60" aria-label="關鍵字 {{ loop.index }}">
+          {% endfor %}
+        </div>
+        {{ err('keywords') }}
+      </div>
+    </fieldset>
+
+    <fieldset class="fields">
+      <legend>5　聯絡人</legend>
+      <label class="field">姓名 *
+        <input type="text" name="contact_name" value="{{ form.contact_name or '' }}" maxlength="100" autocomplete="name" required{{ inv('contact_name') }}>
+        {{ err('contact_name') }}
+      </label>
+      <label class="field">電子郵件 *
+        <input type="email" name="contact_email" value="{{ form.contact_email or '' }}" maxlength="200" autocomplete="email" required{{ inv('contact_email') }}>
+        {{ err('contact_email') }}
+      </label>
+      <p class="note" style="grid-column: 1 / -1">收件通知與審查結果會寄到這個信箱，不會公開。</p>
+    </fieldset>
+
+    {% include "_captcha.html" %}
+
+    <div>
+      <label class="consent"><input type="checkbox" name="consent" value="yes"{% if form.consent %} checked{% endif %}> 我同意主辦單位為會議行政與摘要集編印之目的使用上述資料；摘要經審查後可能公開於本網站。</label>
+      {{ err('consent') }}
+    </div>
+    <div><button type="submit" class="btn" style="padding: 14px 36px; font-size: 17px">送出摘要</button></div>
+  </form>
+
+  <aside class="summary preview-box" aria-label="摘要預覽">
+    <h2 class="serif">預覽</h2>
+    <p class="note" style="font-size: 13px">依摘要格式排版，送出前請確認。</p>
+    <div id="preview" class="preview">
+      <p class="note">填寫標題、作者與內容後，這裡會顯示排版結果。</p>
+    </div>
+  </aside>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='form.js') }}"></script>
+<script src="{{ url_for('static', filename='abstract.js') }}"></script>
+{% endblock %}

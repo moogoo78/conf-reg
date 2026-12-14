@@ -26,7 +26,11 @@
 <footer class="site-footer">
   <div class="wrap">
     <span>主辦：{{ conf.society }}　聯絡信箱：<a href="mailto:{{ conf.contact_email }}">{{ conf.contact_email }}</a></span>
-    {% if st.registration_open %}<a href="{{ url_for('register') }}">前往報名 →</a>{% endif %}
+    <span class="foot-links">
+      <a href="{{ url_for('abstracts') }}">摘要</a>
+      {% if st.abstract_open %}<a href="{{ url_for('submit_abstract') }}">繳交摘要</a>{% endif %}
+      {% if st.registration_open %}<a href="{{ url_for('register') }}">報名 →</a>{% endif %}
+    </span>
   </div>
 </footer>
 {% block scripts %}{% endblock %}

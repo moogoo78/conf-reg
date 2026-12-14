@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}報名管理{% endblock %}
-{% block nav %}<span style="margin-left: auto; color: var(--muted)">報名管理</span>{% endblock %}
+{% block nav %}{% include "_admin_nav.html" %}{% endblock %}
 {% block main %}
 <div class="wrap admin">
   <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px">
@@ -9,13 +9,12 @@
   </div>
   <div class="stats">
     <div class="card"><span class="note">報名人數</span><br><strong>{{ counts.total }}</strong></div>
-    <div class="card"><span class="note">口頭發表</span><br><strong>{{ counts.oral }}</strong></div>
-    <div class="card"><span class="note">海報發表</span><br><strong>{{ counts.poster }}</strong></div>
+    <div class="card"><span class="note">摘要</span><br><strong><a href="{{ url_for('admin_abstracts') }}">{{ counts.abstracts }}</a></strong></div>
     <div class="card"><span class="note">應收總額</span><br><strong>{{ counts.fee | money }}</strong></div>
   </div>
   <div class="table-box">
     <table>
-      <thead><tr><th>編號</th><th>時間</th><th>身分</th><th>姓名</th><th>單位</th><th>Email</th><th>午餐</th><th>發表</th><th>摘要題目</th><th>檔案</th><th>金額</th></tr></thead>
+      <thead><tr><th>編號</th><th>時間</th><th>身分</th><th>姓名</th><th>單位</th><th>Email</th><th>午餐</th><th>學生證</th><th>金額</th></tr></thead>
       <tbody>
       {% for r in rows %}
       <tr>
@@ -26,16 +25,13 @@
         <td>{{ r.org }}</td>
         <td><a href="mailto:{{ r.email }}">{{ r.email }}</a></td>
         <td>{{ r.meal }}</td>
-        <td>{{ pres.get(r.presentation) }}</td>
-        <td class="wrap-cell">{{ r.abstract_title or '' }}</td>
         <td>
-          {% if r.abstract_file %}<a href="{{ url_for('admin_file', rid=r.id, kind='abstract') }}">摘要</a>{% endif %}
           {% if r.student_file %}<a href="{{ url_for('admin_file', rid=r.id, kind='student') }}">學生證</a>{% endif %}
         </td>
         <td>{{ r.fee | money }}{% if r.early_bird %}（早鳥）{% endif %}</td>
       </tr>
       {% else %}
-      <tr><td colspan="11" class="note">目前還沒有報名資料。</td></tr>
+      <tr><td colspan="9" class="note">目前還沒有報名資料。</td></tr>
       {% endfor %}
       </tbody>
     </table>

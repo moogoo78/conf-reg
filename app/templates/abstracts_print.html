@@ -1,0 +1,24 @@
+{% from "_abstract.html" import abstract_doc %}
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>摘要集 · {{ conf.title }}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="print-body">
+<div class="print-bar no-print">
+  <span>共 {{ items|length }} 篇。用瀏覽器的「列印 → 另存為 PDF」即可輸出 A4 摘要集（每篇一頁）。</span>
+  <a href="{{ url_for('admin_abstracts') }}">← 摘要管理</a>
+</div>
+{% for a in items %}
+<section class="print-page">
+  <p class="print-meta">{{ a.type }} · {{ a.abs_no }}</p>
+  {{ abstract_doc(a, 'h2') }}
+</section>
+{% else %}
+<p style="padding: 40px">沒有可列印的摘要。</p>
+{% endfor %}
+</body>
+</html>

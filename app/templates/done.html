@@ -8,7 +8,6 @@
   <p class="regno">{{ info.reg_no }}</p>
   <p class="body">
     {% if info.mailed %}確認信已寄至 {{ info.email }}，內含報名編號與繳費方式。{% else %}請記下報名編號，並依下方說明完成繳費。{% endif %}
-    {% if info.presenting %}摘要審查結果將於 {{ conf.review_notice }} 通知。{% endif %}
   </p>
   <div class="payment"><strong>應繳金額：{{ info.fee | money }}</strong>
 
