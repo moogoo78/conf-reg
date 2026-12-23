@@ -1,5 +1,6 @@
 <div class="nav-links" style="justify-content: flex-end">
   <a href="{{ url_for('admin') }}">報名名單</a>
   <a href="{{ url_for('admin_abstracts') }}">摘要</a>
+  <a href="{{ url_for('admin_members') }}">會員名冊</a>
   {% if g.is_tester %}<span class="pill" style="align-self: center">測試帳號：{{ g.admin_user }}</span>{% endif %}
 </div>

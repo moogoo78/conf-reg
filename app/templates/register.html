@@ -12,39 +12,28 @@
 
 {% block main %}
 <div class="wrap form-page">
-  <form method="post" enctype="multipart/form-data" novalidate id="reg-form" class="js-form" data-fees='{{ fees_json }}'>
+  <form method="post" enctype="multipart/form-data" novalidate id="reg-form" class="js-form" data-fees='{{ fees_json }}' data-lookup="{{ url_for('member_status_lookup') }}">
     <input type="hidden" name="csrf" value="{{ csrf_token }}">
     <div>
       <h1 class="serif">線上報名</h1>
-      <p class="note" style="font-size: 16px">{{ conf.title }} · 報名截止 {{ conf.deadlines.registration | date }}</p>
+      <p class="note" style="font-size: 16px">{{ conf.title }} · 報名截止 {{ conf.deadlines.registration | deadline }}</p>
     </div>
 
     {% if errors %}
     <div class="err-box" role="alert">有 {{ errors|length }} 個欄位需要修正，請查看下方紅字。{% if (fees.get(form.identity) or {}).student %}送出前請重新選擇學生證檔案。{% endif %}</div>
     {% endif %}
 
-    <fieldset>
-      <legend>1　身分別</legend>
-      <div class="choices">
-        {% for id, f in fees.items() %}
-        <label class="choice">
-          <input type="radio" name="identity" value="{{ id }}"{% if form.identity == id %} checked{% endif %}>
-          <span class="box"><span class="name">{{ f.label }}</span><span class="sub">{{ f.price | money }}{% if st.early %}（早鳥）{% endif %}</span></span>
-        </label>
-        {% endfor %}
-      </div>
-      {{ err('identity') }}
-      <div id="student-block"{% if not (fees.get(form.identity) or {}).student %} hidden{% endif %}>
-        <label class="field">學生證（正反面，JPG／PNG／PDF，10 MB 以內）*
-          <input type="file" name="student_file" accept=".jpg,.jpeg,.png,.pdf">
-          {{ err('student_file') }}
-        </label>
-      </div>
-    </fieldset>
-
     <fieldset class="fields">
-      <legend>2　個人資料</legend>
-      {{ text('name', '姓名', required=true, auto='name') }}
+      <legend>1　個人資料</legend>
+      <div class="field name-field">
+        <label for="name">姓名 *</label>
+        <div class="with-btn">
+          <input type="text" id="name" name="name" value="{{ form.name or '' }}" required autocomplete="name" maxlength="300"{% if errors.name %} aria-invalid="true" aria-describedby="err-name"{% endif %}>
+          <button type="button" class="btn btn-outline btn-sm" id="member-check" hidden>查詢會員狀態</button>
+        </div>
+        {{ err('name') }}
+        <p class="note" id="member-result" role="status">{% if mstatus %}會員狀態：{{ mstatus }}{% else %}請先填寫姓名，系統會依會員狀態提供可選的身分別。{% endif %}</p>
+      </div>
       {{ text('email', '電子郵件', type='email', required=true, auto='email') }}
       {{ text('org', '服務單位／學校', required=true, auto='organization') }}
       {{ text('job_title', '職稱／年級') }}
@@ -60,6 +49,30 @@
       </div>
     </fieldset>
 
+    <fieldset>
+      <legend>2　身分別</legend>
+      <div class="choices">
+        {% for id, f in fees.items() %}
+        <label class="choice">
+          <input type="radio" name="identity" value="{{ id }}"{% if form.identity == id %} checked{% endif %}>
+          <span class="box"><span class="name">{{ f.label }}</span><span class="sub">{{ f.price | money }}</span></span>
+        </label>
+        {% endfor %}
+      </div>
+      {{ err('identity') }}
+      <div id="student-block"{% if not (fees.get(form.identity) or {}).student %} hidden{% endif %}>
+        <p class="note">請上傳學生證正反面供查驗（JPG／PNG／PDF，每個檔案 10 MB 以內）。</p>
+        <label class="field">學生證正面 *
+          <input type="file" name="student_file" accept=".jpg,.jpeg,.png,.pdf">
+          {{ err('student_file') }}
+        </label>
+        <label class="field">學生證反面 *
+          <input type="file" name="student_back_file" accept=".jpg,.jpeg,.png,.pdf">
+          {{ err('student_back_file') }}
+        </label>
+      </div>
+    </fieldset>
+
     {% include "_captcha.html" %}
 
     <div>
@@ -72,8 +85,10 @@
   <aside class="summary" aria-live="polite">
     <h2 class="serif">報名摘要</h2>
     <div class="row"><span>身分</span><span id="s-identity">{{ fees[form.identity].label if form.identity in fees else '—' }}</span></div>
+    <div class="row"><span>會員狀態</span><span id="s-member">{{ mstatus or '—' }}</span></div>
+    <div id="s-items">{% if form.identity in fees %}{% for n, v in fees[form.identity]['items'] %}<div class="row"><span>{{ n }}</span><span>{{ v | money }}</span></div>{% endfor %}{% endif %}</div>
     <div class="row total"><span style="color: var(--ink); font-weight: 500">應繳金額</span><strong class="serif" id="s-price">{{ fees[form.identity].price | money if form.identity in fees else '—' }}</strong></div>
-    <p class="note" style="font-size: 13px">{% if st.early %}早鳥價適用至 {{ conf.deadlines.early_bird | date }}。{% endif %}送出後會顯示報名編號與繳費方式。</p>
+    <p class="note" style="font-size: 13px">送出後會顯示報名編號與繳費方式。</p>
     {% if st.abstract_open %}<p class="note" style="font-size: 13px">要發表的話，摘要請另外<a href="{{ url_for('submit_abstract') }}">線上繳交</a>。</p>{% endif %}
   </aside>
 </div>

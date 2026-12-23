@@ -11,27 +11,47 @@
     <div class="card"><span class="note">報名人數</span><br><strong>{{ counts.total }}</strong></div>
     <div class="card"><span class="note">摘要</span><br><strong><a href="{{ url_for('admin_abstracts') }}">{{ counts.abstracts }}</a></strong></div>
     <div class="card"><span class="note">應收總額</span><br><strong>{{ counts.fee | money }}</strong></div>
+    <div class="card"><span class="note">已確認繳費</span><br><strong>{{ counts.confirmed_fee | money }}</strong></div>
   </div>
+  <nav class="tabs" aria-label="依報名狀態篩選">
+    <a href="{{ url_for('admin') }}"{% if not only %} aria-current="page"{% endif %}>全部（{{ counts.total }}）</a>
+    {% for k, label in PAY_STATUS.items() %}
+    <a href="{{ url_for('admin', status=k) }}"{% if only == k %} aria-current="page"{% endif %}>{{ label }}（{{ counts[k] }}）</a>
+    {% endfor %}
+  </nav>
   <div class="table-box">
     <table>
-      <thead><tr><th>編號</th><th>時間</th><th>身分</th><th>姓名</th><th>單位</th><th>Email</th><th>午餐</th><th>學生證</th><th>金額</th></tr></thead>
+      <thead><tr><th>編號</th><th>姓名</th><th>報名狀態</th><th>應繳</th><th>繳費回報</th><th>身分</th><th>會員狀態</th><th>單位</th><th>Email</th><th>午餐</th><th>學生證</th><th>報名時間</th></tr></thead>
       <tbody>
       {% for r in rows %}
       <tr>
         <td>{{ r.reg_no }}</td>
-        <td>{{ r.created_at[:16].replace('T', ' ') }}</td>
-        <td>{{ labels.get(r.identity, r.identity) }}</td>
         <td>{{ r.name }}</td>
+        <td>
+          <span class="pill{% if r.pay_status == 'confirmed' %} on{% elif r.pay_status == 'reported' %} wait{% endif %}">{{ PAY_STATUS[r.pay_status] }}</span>
+          <form method="post" action="{{ url_for('admin_payment', rid=r.id) }}">
+            <input type="hidden" name="csrf" value="{{ csrf_token }}">
+            <input type="hidden" name="status" value="{{ only or '' }}">
+            <input type="hidden" name="reported_at" value="{{ r.reported_at or '' }}">
+            {% if r.pay_status == 'confirmed' %}<button class="link-btn" name="confirm" value="0">取消確認</button>
+            {% else %}<button class="link-btn" name="confirm" value="1">確認已繳費</button>{% endif %}
+          </form>
+        </td>
+        <td>{{ r.fee | money }}</td>
+        <td>{% if r.reported_at %}{{ r.paid_at.replace('T', ' ') }}<br>末五碼 {{ r.pay_last5 }}<br>{{ r.pay_amount | money }}{% if r.pay_amount != r.fee %}<br><span class="err">與應繳金額不符</span>{% endif %}{% else %}—{% endif %}</td>
+        <td>{{ labels.get(r.identity, r.identity) }}</td>
+        <td>{{ r.member_status or '—' }}</td>
         <td>{{ r.org }}</td>
         <td><a href="mailto:{{ r.email }}">{{ r.email }}</a></td>
         <td>{{ r.meal }}</td>
         <td>
-          {% if r.student_file %}<a href="{{ url_for('admin_file', rid=r.id, kind='student') }}">學生證</a>{% endif %}
+          {% if r.student_file %}<a href="{{ url_for('admin_file', rid=r.id, kind='student') }}">正面</a>{% endif %}
+          {% if r.student_back_file %}<a href="{{ url_for('admin_file', rid=r.id, kind='student_back') }}">反面</a>{% endif %}
         </td>
-        <td>{{ r.fee | money }}{% if r.early_bird %}（早鳥）{% endif %}</td>
+        <td>{{ r.created_at[:16].replace('T', ' ') }}</td>
       </tr>
       {% else %}
-      <tr><td colspan="9" class="note">目前還沒有報名資料。</td></tr>
+      <tr><td colspan="12" class="note">{{ "沒有這個狀態的報名。" if only else "目前還沒有報名資料。" }}</td></tr>
       {% endfor %}
       </tbody>
     </table>

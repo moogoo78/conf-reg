@@ -25,10 +25,17 @@
 </main>
 <footer class="site-footer">
   <div class="wrap">
-    <span>主辦：{{ conf.society }}　聯絡信箱：<a href="mailto:{{ conf.contact_email }}">{{ conf.contact_email }}</a></span>
+    <address>
+      <strong>{{ conf.society }}</strong><br>
+      {% if conf.society_en %}{{ conf.society_en }}<br>{% endif %}
+      {% if conf.contact_address %}通訊地址：{{ conf.contact_address }}<br>{% endif %}
+      {% if conf.contact_phone %}聯絡電話：<a href="tel:{{ conf.contact_phone }}">{{ conf.contact_phone }}</a><br>{% endif %}
+      E-mail：<a href="mailto:{{ conf.contact_email }}">{{ conf.contact_email }}</a>
+    </address>
     <span class="foot-links">
       <a href="{{ url_for('abstracts') }}">摘要</a>
       {% if st.abstract_open %}<a href="{{ url_for('submit_abstract') }}">繳交摘要</a>{% endif %}
+      <a href="{{ url_for('lookup') }}">查詢報名／回報繳費</a>
       {% if st.registration_open %}<a href="{{ url_for('register') }}">報名 →</a>{% endif %}
     </span>
   </div>

@@ -3,7 +3,7 @@
 {% block main %}
 <div class="message">
   <h1 class="serif">{{ what }}已截止</h1>
-  <p class="body">{{ conf.title }} 的{{ what }}已於 {{ (conf.deadlines.abstract if what == '摘要繳交' else conf.deadlines.registration) | date }} 截止。如有需要，請來信 <a href="mailto:{{ conf.contact_email }}">{{ conf.contact_email }}</a>。</p>
+  <p class="body">{{ conf.title }} 的{{ what }}已於 {{ (conf.deadlines.abstract if what == '摘要繳交' else conf.deadlines.registration) | deadline }} 截止。如有需要，請來信 <a href="mailto:{{ conf.contact_email }}">{{ conf.contact_email }}</a>。</p>
   <a class="btn" href="{{ url_for('index') }}">回研討會首頁</a>
 </div>
 {% endblock %}

@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}報名結果{% endblock %}
+{% block nav %}<a href="{{ url_for('index') }}" style="margin-left: auto; padding: 10px 0">← 回研討會首頁</a>{% endblock %}
+{% macro err(name) %}{% if errors[name] %}<p class="err" id="err-{{ name }}">{{ errors[name] }}</p>{% endif %}{% endmacro %}
+{% macro inv(name) %}{% if errors[name] %} aria-invalid="true" aria-describedby="err-{{ name }}"{% endif %}{% endmacro %}
+{% block main %}
+<div class="wrap form-page narrow">
+  <div class="stack">
+    <h1 class="serif">報名結果</h1>
+    <div class="card facts-list">
+      <p class="status-line"><span class="pill{% if r.pay_status == 'confirmed' %} on{% elif r.pay_status == 'reported' %} wait{% endif %}">{{ PAY_STATUS[r.pay_status] }}</span></p>
+      <dl>
+        <dt>報名編號</dt><dd>{{ r.reg_no }}</dd>
+        <dt>姓名</dt><dd>{{ r.name }}</dd>
+        <dt>身分</dt><dd>{{ labels.get(r.identity, r.identity) }}</dd>
+        {% if r.member_status %}<dt>會員狀態</dt><dd>{{ r.member_status }}</dd>{% endif %}
+        {% for n, v in r | fee_items %}<dt>{{ n }}</dt><dd>{{ v | money }}</dd>{% endfor %}
+        <dt>應繳金額</dt><dd><strong>{{ r.fee | money }}</strong></dd>
+        {% if r.reported_at %}
+        <dt>繳費時間</dt><dd>{{ r.paid_at.replace('T', ' ') }}</dd>
+        <dt>帳號末五碼</dt><dd>{{ r.pay_last5 }}</dd>
+        <dt>繳費金額</dt><dd>{{ r.pay_amount | money }}</dd>
+        {% endif %}
+      </dl>
+    </div>
+
+    {% if r.pay_status != 'confirmed' %}
+    <div class="payment"><strong>繳費方式</strong>
+
+{{ conf.payment_info }}</div>
+    <form method="post" novalidate class="js-form">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <input type="hidden" name="reg_no" value="{{ r.reg_no }}">
+      <fieldset>
+        <legend>{{ '修改繳費資訊' if r.reported_at else '回報繳費' }}</legend>
+        <label class="field">繳費時間 *
+          <input type="datetime-local" name="paid_at" value="{{ form.paid_at }}" max="{{ now_local }}" required{{ inv('paid_at') }}>
+          {{ err('paid_at') }}
+        </label>
+        <label class="field">帳號末五碼 *
+          <input type="text" name="pay_last5" value="{{ form.pay_last5 }}" inputmode="numeric" maxlength="5" autocomplete="off" required{{ inv('pay_last5') }}>
+          {{ err('pay_last5') }}
+        </label>
+        <label class="field">繳費金額（元）*
+          <input type="text" name="pay_amount" value="{{ form.pay_amount }}" inputmode="numeric" maxlength="10" autocomplete="off" required{{ inv('pay_amount') }}>
+          {{ err('pay_amount') }}
+        </label>
+        <div><button type="submit" class="btn">{{ '更新繳費資訊' if r.reported_at else '送出繳費資訊' }}</button></div>
+      </fieldset>
+    </form>
+    {% endif %}
+    <p class="note"><a href="{{ url_for('lookup') }}">查詢另一筆報名</a></p>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='form.js') }}"></script>{% endblock %}

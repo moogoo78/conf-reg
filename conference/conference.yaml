@@ -6,6 +6,7 @@
 # ============================================================
 
 society: 台灣植物分類學會
+society_en: Taiwan Society of Plant Systematics
 edition: 台灣植物分類學會 2027 年會暨研討會
 title: 新世代・新使命
 theme: Taiwan Society of Plant Systematics (TSPS) Annual Meeting 2027
@@ -20,19 +21,21 @@ address: 臺北市南港區研究院路二段 128 號（中央研究院）
 transport: "[大眾運輸與停車說明]"
 map_url: ""                 # 選填：Google 地圖連結
 
-contact_email: "[contact@example.org]"
+# 聯絡資訊（顯示在每頁最下方）
+contact_email: tsps2006@gmail.com
+contact_phone: 02-27872221
+contact_address: 115 臺北市南港區研究院路二段128號 新溫室105室
 
 # 截止日（台灣時間，當天 23:59:59 截止）。格式 YYYY-MM-DD。
-# 待確認：以下三個日期是推估值。2026 年的摘要截止日是會議前兩週（2/28 → 3/14）。
 deadlines:
-  early_bird: 2027-01-31
-  abstract: 2027-02-20
-  registration: 2027-02-26
+  abstract: 2027-02-12
+  registration: 2027-02-12
 review_notice: "[2027/XX/XX]"     # 摘要審查結果通知日（顯示用）
 
 # 摘要繳交：在網站上直接填寫，不上傳檔案。
 abstract:
   types:                    # 摘要類型，依此順序顯示
+    - 海報展示
     - 特別演講
     - 專題演講
     - 最佳博士論文獎
@@ -50,22 +53,34 @@ abstract:
     - 主要發表人應於海報展示時間到場解說。
   template_file: ""         # 選填：可供下載的範本檔，放在 conference/files/ 下
 
-# 身分別與費用（新台幣）。待確認：以下仍是範例金額。
-# needs_student_id: true 的身分必須上傳學生證。
+# 身分別與費用（新台幣）。應繳金額是 items 各項的加總，明細會顯示在報名表右側。
+# member: true  只開放給會員狀態為「有效、無效、榮譽」的人；false 給「已退會、查無資料」。
+# needs_student_id: true 的身分必須上傳學生證正反面。
 fees:
-  - id: member
-    label: 會員
-    early: 1500
-    regular: 2000
-  - id: non_member
-    label: 非會員
-    early: 2000
-    regular: 2500
-  - id: student
-    label: 學生
-    early: 800
-    regular: 1000
+  - id: member_regular
+    label: 會員-非全職學生
+    member: true
+    items:
+      - [常年會費, 1000]
+  - id: member_student
+    label: 會員-學生
+    member: true
     needs_student_id: true
+    items:
+      - [常年會費, 400]
+  - id: non_member_regular
+    label: 非會員-非全職學生
+    member: false
+    items:
+      - [入會費, 800]
+      - [常年會費, 1000]
+  - id: non_member_student
+    label: 非會員-學生
+    member: false
+    needs_student_id: true
+    items:
+      - [入會費, 400]
+      - [常年會費, 400]
 
 fee_note: 費用含會議資料、午餐與茶點。
 
@@ -76,7 +91,7 @@ payment_info: |
   [銀行名稱 / 分行]
   [戶名]
   [帳號]
-  轉帳後請將報名編號與帳號末五碼寄至 [contact@example.org]。
+  轉帳後請到本網站的「查詢報名／回報繳費」，填寫繳費時間、帳號末五碼與繳費金額。
 
 # 議程：每項為 [時間, 內容]；內容可用 \n 換行（需用雙引號）。
 agenda:

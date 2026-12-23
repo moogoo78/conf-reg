@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}會員名冊{% endblock %}
+{% block nav %}{% include "_admin_nav.html" %}{% endblock %}
+{% block main %}
+<div class="wrap admin">
+  <h1 class="serif" style="font-size: 30px">會員名冊</h1>
+  {% if imported is not none %}<div class="card" role="status">已匯入 {{ imported }} 筆。</div>{% endif %}
+  {% if errors %}<div class="err-box" role="alert"><strong>沒有匯入，原有名冊不變：</strong>
+    <ul>{% for e in errors[:20] %}<li>{{ e }}</li>{% endfor %}</ul>
+    {% if errors|length > 20 %}另有 {{ errors|length - 20 }} 個問題。{% endif %}</div>{% endif %}
+  <div class="stats">
+    {% for s in statuses %}<div class="card"><span class="note">{{ s }}</span><br><strong>{{ counts.get(s, 0) }}</strong></div>{% endfor %}
+  </div>
+  {% if not counts %}<p class="err">尚未匯入名冊。匯入前無法查詢會員狀態，報名者可以自由選擇四種身分別。</p>{% endif %}
+  <form method="post" enctype="multipart/form-data" class="card stack">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <label class="field">名冊 CSV 檔
+      <input type="file" name="roster" accept=".csv" required>
+    </label>
+    <p class="note">第一列需有「姓名」與「會員狀態」兩欄，其他欄位會略過、不會儲存。會員狀態只能是：{{ statuses | join('、') }}。每次匯入會取代整份名冊；已送出的報名資料不受影響。</p>
+    <div><button class="btn btn-sm">匯入並取代</button></div>
+  </form>
+  {% if dupes %}
+  <div class="card">
+    <h2 class="notes-h">同名的會員</h2>
+    <p class="note">以姓名查詢無法分辨同名者，會依「{{ statuses | join('、') }}」的順序採用第一個符合的狀態。</p>
+    <ul class="notes">{% for d in dupes %}<li>{{ d.name }}：{{ d.statuses }}</li>{% endfor %}</ul>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

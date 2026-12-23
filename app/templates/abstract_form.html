@@ -12,7 +12,7 @@
     <input type="hidden" name="csrf" value="{{ csrf_token }}">
     <div>
       <h1 class="serif">繳交摘要</h1>
-      <p class="note" style="font-size: 16px">{{ conf.title }} · 截止 {{ conf.deadlines.abstract | date }}</p>
+      <p class="note" style="font-size: 16px">{{ conf.title }} · 截止 {{ conf.deadlines.abstract | deadline }}</p>
       <p class="note">直接在下方填寫，不需上傳檔案。繳交摘要與報名年會分開進行；要參加年會請另外<a href="{{ url_for('register') }}">報名</a>。</p>
     </div>
 
@@ -92,6 +92,18 @@
     </fieldset>
 
     {% include "_captcha.html" %}
+
+    <fieldset>
+      <legend>6　摘要授權</legend>
+      <div>
+        <label class="consent"><input type="checkbox" name="auth_license" value="yes"{% if form.auth_license %} checked{% endif %}{{ inv('auth_license') }}> <span>著作人已徵得其他共同著作人同意，將本上傳著作摘要無償授權{{ conf.society }}透過單機、網際網路、無線網路、研討會論文集或其他公開傳輸方式，提供他人進行檢索、瀏覽、下載、傳輸、列印等。本授權為非專屬授權，著作人仍擁有本上傳著作之著作權。</span></label>
+        {{ err('auth_license') }}
+      </div>
+      <div>
+        <label class="consent"><input type="checkbox" name="auth_original" value="yes"{% if form.auth_original %} checked{% endif %}{{ inv('auth_original') }}> <span>本著作係著作人之原創性著作，有權依本授權書內容進行各項授權，且未侵害任何第三人之智慧財產權。</span></label>
+        {{ err('auth_original') }}
+      </div>
+    </fieldset>
 
     <div>
       <label class="consent"><input type="checkbox" name="consent" value="yes"{% if form.consent %} checked{% endif %}> 我同意主辦單位為會議行政與摘要集編印之目的使用上述資料；摘要經審查後可能公開於本網站。</label>

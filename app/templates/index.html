@@ -7,6 +7,7 @@
   <a href="{{ url_for('abstracts') }}">摘要</a>
   <a href="#fees">報名費用</a>
   <a href="#venue">交通</a>
+  <a href="{{ url_for('lookup') }}">查詢報名</a>
 </div>
 {% if st.registration_open %}<a class="btn btn-sm" href="{{ url_for('register') }}">立即報名</a>{% endif %}
 {% endblock %}
@@ -53,8 +54,8 @@
   <div class="wrap facts">
     <div><p class="k">會議日期</p><p class="v">{{ conf.date_text }}</p></div>
     <div><p class="k">會議地點</p><p class="v">{{ conf.venue }}</p></div>
-    <div><p class="k">摘要截止</p><p class="v">{{ conf.deadlines.abstract | date }}</p></div>
-    <div><p class="k">報名截止</p><p class="v">{{ conf.deadlines.registration | date }}</p></div>
+    <div><p class="k">摘要截止</p><p class="v">{{ conf.deadlines.abstract | deadline }}</p></div>
+    <div><p class="k">報名截止</p><p class="v">{{ conf.deadlines.registration | deadline }}</p></div>
   </div>
 </section>
 
@@ -87,7 +88,7 @@
     <ol class="steps grid">
       <li class="card"><strong>1 類型</strong>{{ abstract_types | join('、') }}。</li>
       <li class="card"><strong>2 內容</strong>標題、作者與單位（參加年會者姓名加底線）、摘要（中文 {{ ac.limit_zh }} 字／英文 {{ ac.limit_en }} words 以內）、關鍵字最多 {{ ac.max_keywords }} 個。</li>
-      <li class="card"><strong>3 截止</strong>{{ conf.deadlines.abstract | date }} 23:59 前送出。送出後會顯示摘要編號與排版結果。</li>
+      <li class="card"><strong>3 截止</strong>{{ conf.deadlines.abstract | deadline }} 前送出。送出後會顯示摘要編號與排版結果。</li>
     </ol>
   </div>
   {% if ac.notes %}
@@ -104,12 +105,12 @@
     {% for f in conf.fees %}
     <div class="card">
       <p class="fee-label">{{ f.label }}</p>
-      <p class="fee-price serif">{{ (f.early if st.early else f.regular) | money }}</p>
-      <p class="note">{% if st.early %}早鳥價（{{ conf.deadlines.early_bird | date }} 前）· 一般 {{ f.regular | money }}{% else %}一般價{% endif %}</p>
+      <p class="fee-price serif">{{ f["items"] | sum(attribute=1) | money }}</p>
+      <p class="note">{% for n, v in f["items"] %}{{ n }} {{ v | money }}{% if not loop.last %}＋{% endif %}{% endfor %}</p>
     </div>
     {% endfor %}
   </div>
-  <p class="note">{{ conf.fee_note }}{% for f in conf.fees if f.needs_student_id %}{% if loop.first %}{{ f.label }}身分需於報名時上傳學生證。{% endif %}{% endfor %}繳費方式將於報名完成後提供。</p>
+  <p class="note">{{ conf.fee_note }}學生身分需於報名時上傳學生證正反面。繳費方式將於報名完成後提供，繳費後請到<a href="{{ url_for('lookup') }}">查詢報名</a>回報。</p>
 </section>
 
 <section class="wrap section last" id="venue">

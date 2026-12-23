@@ -6,6 +6,7 @@
   <h1 class="serif">報名已送出</h1>
   <p class="body">您的報名編號</p>
   <p class="regno">{{ info.reg_no }}</p>
+  <p class="body">報名狀態：<span class="pill">{{ PAY_STATUS.registered }}</span></p>
   <p class="body">
     {% if info.mailed %}確認信已寄至 {{ info.email }}，內含報名編號與繳費方式。{% else %}請記下報名編號，並依下方說明完成繳費。{% endif %}
   </p>
@@ -13,7 +14,8 @@
 
 {{ conf.payment_info }}</div>
   <div class="actions" style="justify-content: center">
-    <a class="btn" href="{{ url_for('index') }}">回研討會首頁</a>
+    <a class="btn" href="{{ url_for('registration') }}">回報繳費</a>
+    <a class="btn btn-outline" href="{{ url_for('index') }}">回研討會首頁</a>
     <a class="btn btn-outline" href="{{ url_for('register') }}">再報名一位</a>
   </div>
 </div>
