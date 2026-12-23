@@ -73,7 +73,7 @@ island 上已經有 tbia-specimen-annotation 的 Caddy 佔用 80/443，所以不
 - 站台設定在 `/etc/caddy/sites/conf-reg.caddy`，倉庫裡的副本是 `deploy/island/conf-reg.caddy`。修改後執行：
   `docker exec tbia-specimen-annotation-web-1 caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile`
 - `.env`：`COOKIE_SECURE=true`、`TRUSTED_PROXIES=1`、`DOMAIN=conf.naturedb.org`。
-- Cloudflare 橘色或灰色雲朵都可以。橘色時，Caddy 以 `CF-Connecting-IP` 當訪客 IP。
+- Cloudflare 橘色或灰色雲朵都可以。橘色時，Caddy 以 `CF-Connecting-IP` 當訪客 IP（只採信來自 Cloudflare 網段的連線，網段列在站台設定裡）。
 - 更新：本機 push 後，在伺服器 `git pull`；改到程式時再執行上面的啟動指令。只改 `conference.yaml` 不用重啟。
 
 ## 資料與備份
@@ -97,6 +97,7 @@ island 上已經有 tbia-specimen-annotation 的 Caddy 佔用 80/443，所以不
 - **誘餌欄位**：一般人看不到的欄位，機器填了就直接拒絕。
 - **填表時間**：開頁不到 3 秒就送出，會要求再送一次。
 - **IP 次數限制**：同一 IP 每 10 分鐘最多送出 30 次，每小時最多成功送出 30 筆（報名與摘要分開計算）。超過會顯示「送出次數過多」。可用 `.env` 的 `RATE_LIMIT_POSTS_PER_10MIN`、`RATE_LIMIT_SUCCESS_PER_HOUR` 調整。學校或研究室共用同一個對外 IP 時，可以調高。
+- **管理頁登入限制**：同一 IP 每 10 分鐘登入失敗 10 次，就暫停登入，最多 10 分鐘後恢復。
 
 **重要：** 前面有 Caddy 或 Nginx 時，`.env` 要設 `TRUSTED_PROXIES=1`。否則所有人都會被當成同一個 IP，很快就會被次數限制擋住。網站直接對外時保持 `0`，以免 IP 被偽造。
 

@@ -649,8 +649,15 @@ def require_admin():
     if not accounts:
         abort(404)
     auth = request.authorization
+    ip = request.remote_addr or "?"
+    # 失敗太多次就暫停這個 IP 的登入（密碼正確也擋），避免被暴力猜密碼
+    if auth and antispam.over_limit(db(), ip, "admin_fail", antispam.ADMIN_FAILS_PER_10MIN, 600):
+        return Response("登入失敗次數過多，請 10 分鐘後再試。", 429, {"Retry-After": "600"})
     entry = accounts.get(auth.username) if auth else None
     if not entry or not hmac.compare_digest((auth.password or "").encode(), entry[0].encode()):
+        if auth:  # 瀏覽器第一次開頁不帶帳密，不算失敗
+            antispam.hit(db(), ip, "admin_fail")
+            log.warning("管理頁登入失敗：%s", ip)
         return Response("需要登入", 401, {"WWW-Authenticate": 'Basic realm="admin", charset="UTF-8"'})
     g.admin_user, g.is_tester = auth.username, entry[1]
     return None

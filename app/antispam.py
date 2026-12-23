@@ -17,6 +17,7 @@ HONEYPOT_FIELD = "website"      # 一般人看不到的欄位，機器常會填
 POSTS_PER_10MIN = int(os.environ.get("RATE_LIMIT_POSTS_PER_10MIN", "30"))
 SUCCESS_PER_HOUR = int(os.environ.get("RATE_LIMIT_SUCCESS_PER_HOUR", "30"))
 CAPTCHAS_PER_10MIN = 120
+ADMIN_FAILS_PER_10MIN = 10      # 管理頁：同一 IP 10 分鐘內最多登入失敗次數
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS captchas (

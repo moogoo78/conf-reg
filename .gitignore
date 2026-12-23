@@ -3,3 +3,8 @@ data/
 __pycache__/
 *.pyc
 .env.bak*
+
+# 內部資料，不公開
+/*.pdf
+/*.xlsx
+/pre-talks.txt
