@@ -9,7 +9,7 @@
   <p class="regno">{{ info.abs_no }}</p>
   <p class="body">
     {% if info.mailed %}收件通知已寄至 {{ info.email }}。{% else %}請記下摘要編號。{% endif %}
-    審查結果將於 {{ conf.review_notice }} 通知。如需修改，請於 {{ conf.deadlines.abstract | date }} 前來信 <a href="mailto:{{ conf.contact_email }}">{{ conf.contact_email }}</a> 並註明摘要編號。
+    審查結果將以電子郵件通知。如需修改，請於 {{ conf.deadlines.abstract | date }} 前來信 <a href="mailto:{{ conf.contact_email }}">{{ conf.contact_email }}</a> 並註明摘要編號。
   </p>
   <div class="paper">{{ abstract_doc(a, 'h2') }}</div>
   <div class="actions" style="justify-content: center">

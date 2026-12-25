@@ -1,22 +1,22 @@
 {% extends "base.html" %}
-{% block title %}報名完成{% endblock %}
+{% block title %}{{ '會費繳納資料已送出' if info.kind == 'dues' else '報名完成' }}{% endblock %}
 {% block main %}
 <div class="message">
   <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: var(--accent)"><circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-6.5"/></svg>
-  <h1 class="serif">報名已送出</h1>
-  <p class="body">您的報名編號</p>
+  <h1 class="serif">{{ '會費繳納資料已送出' if info.kind == 'dues' else '報名已送出' }}</h1>
+  <p class="body">您的{{ '' if info.kind == 'dues' else '報名' }}編號</p>
   <p class="regno">{{ info.reg_no }}</p>
-  <p class="body">報名狀態：<span class="pill">{{ PAY_STATUS.registered }}</span></p>
+  <p class="body">狀態：<span class="pill">{{ pay_label({'kind': info.kind, 'pay_status': 'registered'}) }}</span></p>
   <p class="body">
-    {% if info.mailed %}確認信已寄至 {{ info.email }}，內含報名編號與繳費方式。{% else %}請記下報名編號，並依下方說明完成繳費。{% endif %}
+    {% if info.mailed %}確認信已寄至 {{ info.email }}，內含編號與繳費方式。{% else %}請記下編號，並依下方說明完成繳費。{% endif %}
   </p>
-  <div class="payment"><strong>應繳金額：{{ info.fee | money }}</strong>
-
-{{ conf.payment_info }}</div>
+  <div class="payment"><strong>應繳金額：{{ info.fee | money }}</strong>{% include "_payment.html" %}</div>
   <div class="actions" style="justify-content: center">
     <a class="btn" href="{{ url_for('registration') }}">回報繳費</a>
     <a class="btn btn-outline" href="{{ url_for('index') }}">回研討會首頁</a>
-    <a class="btn btn-outline" href="{{ url_for('register') }}">再報名一位</a>
+    {% if info.kind != 'dues' %}<a class="btn btn-outline" href="{{ url_for('register') }}">再報名一位</a>{% endif %}
   </div>
 </div>
 {% endblock %}
+
+{% block scripts %}<script src="{{ url_for('static', filename='copy.js') }}"></script>{% endblock %}

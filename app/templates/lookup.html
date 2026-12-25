@@ -3,25 +3,45 @@
 {% block nav %}<a href="{{ url_for('index') }}" style="margin-left: auto; padding: 10px 0">← 回研討會首頁</a>{% endblock %}
 {% block main %}
 <div class="wrap form-page narrow">
-  <form method="post" novalidate class="js-form">
-    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+  <div class="stack">
     <div>
       <h1 class="serif">查詢報名／回報繳費</h1>
-      <p class="note">輸入報名編號與報名時填寫的電子郵件，即可查看報名狀態並回報繳費。</p>
+      <p class="note">輸入報名編號與報名時填寫的姓名，即可查看報名狀態並回報繳費。只繳會費者也在這裡查詢。</p>
     </div>
     {% if error %}<div class="err-box" role="alert">{{ error }}</div>{% endif %}
-    <fieldset>
-      <legend>報名資料</legend>
-      <label class="field">報名編號 *
-        <input type="text" name="reg_no" value="{{ form.reg_no or '' }}" placeholder="{{ conf.reg_prefix }}-0001" maxlength="50" autocomplete="off" required>
-      </label>
-      <label class="field">電子郵件 *
-        <input type="email" name="email" value="{{ form.email or '' }}" maxlength="300" autocomplete="email" required>
-      </label>
-    </fieldset>
-    <div><button type="submit" class="btn">查詢</button></div>
+    <form method="post" action="{{ url_for('lookup') }}" novalidate class="js-form">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <fieldset>
+        <legend>報名資料</legend>
+        <label class="field">報名編號 *
+          <input type="text" name="reg_no" value="{{ form.reg_no or '' }}" placeholder="{{ conf.reg_prefix }}-0001" maxlength="50" autocomplete="off" required>
+        </label>
+        <label class="field">姓名 *
+          <input type="text" name="name" value="{{ form.name or '' }}" maxlength="300" autocomplete="name" required>
+        </label>
+        <div><button type="submit" class="btn">查詢</button></div>
+      </fieldset>
+    </form>
+    {% if can_mail %}
+    <form method="post" action="{{ url_for('forgot_reg_no') }}" novalidate class="js-form" id="forgot">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <fieldset>
+        <legend>忘記報名編號</legend>
+        <p class="note">填寫報名時的姓名與電子郵件，報名編號會寄到該信箱。</p>
+        {% if forgot_error %}<p class="err" role="alert">{{ forgot_error }}</p>{% endif %}
+        <label class="field">姓名 *
+          <input type="text" name="name" value="{{ (forgot or {}).name or '' }}" maxlength="300" autocomplete="name" required>
+        </label>
+        <label class="field">電子郵件 *
+          <input type="email" name="email" value="{{ (forgot or {}).email or '' }}" maxlength="300" autocomplete="email" required>
+        </label>
+        <div><button type="submit" class="btn btn-outline">寄送報名編號</button></div>
+      </fieldset>
+    </form>
+    {% else %}
     <p class="note">忘記報名編號的話，請來信 <a href="mailto:{{ conf.contact_email }}">{{ conf.contact_email }}</a>。</p>
-  </form>
+    {% endif %}
+  </div>
 </div>
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='form.js') }}"></script>{% endblock %}

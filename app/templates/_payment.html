@@ -1,0 +1,7 @@
+{# 匯款資訊：首頁、完成頁與報名結果頁共用。複製按鈕由 copy.js 顯示。 #}
+<dl class="bank">
+  <dt>銀行</dt><dd>{{ conf.bank.name }}</dd>
+  <dt>帳號</dt><dd><span class="acct">{{ conf.bank.account }}</span> <button type="button" class="btn btn-outline copy-btn" data-copy="{{ conf.bank.account }}" hidden>複製</button></dd>
+  <dt>戶名</dt><dd>{{ conf.bank.holder }}</dd>
+</dl>
+<p class="note">{{ conf.payment_info }}</p>

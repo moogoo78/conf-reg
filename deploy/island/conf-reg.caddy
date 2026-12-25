@@ -3,7 +3,7 @@
 conf.naturedb.org {
 	encode gzip
 	request_body {
-		max_size 25MB
+		max_size 45MB
 	}
 	# 經 Cloudflare 代理時，用 CF-Connecting-IP 當訪客 IP（防灌表的次數限制要用）；
 	# 灰色雲朵（直連）時沒有這個標頭，就用連線來源 IP。

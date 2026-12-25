@@ -65,6 +65,7 @@
       <legend>4　摘要內容</legend>
       <label class="field">摘要 *（中文 {{ ac.limit_zh }} 字／英文 {{ ac.limit_en }} words 以內）
         <textarea name="body" rows="12" maxlength="6000" required{{ inv('body') }}>{{ form.body or '' }}</textarea>
+        <span class="note">中文摘要計算全形字與全形標點，中間的英文單字每個算 1 字。</span>
         <span class="counter" id="counter" aria-live="polite"></span>
         {{ err('body') }}
       </label>
@@ -96,19 +97,15 @@
     <fieldset>
       <legend>6　摘要授權</legend>
       <div>
-        <label class="consent"><input type="checkbox" name="auth_license" value="yes"{% if form.auth_license %} checked{% endif %}{{ inv('auth_license') }}> <span>著作人已徵得其他共同著作人同意，將本上傳著作摘要無償授權{{ conf.society }}透過單機、網際網路、無線網路、研討會論文集或其他公開傳輸方式，提供他人進行檢索、瀏覽、下載、傳輸、列印等。本授權為非專屬授權，著作人仍擁有本上傳著作之著作權。</span></label>
-        {{ err('auth_license') }}
+        <label class="consent"><input type="checkbox" name="auth_original" value="yes"{% if form.auth_original %} checked{% endif %}{{ inv('auth_original') }}> <span>本人確認本摘要為原創性著作，已取得所有共同著作人之同意，並確認本著作未侵害任何第三人之智慧財產權。</span></label>
+        {{ err('auth_original') }}
       </div>
       <div>
-        <label class="consent"><input type="checkbox" name="auth_original" value="yes"{% if form.auth_original %} checked{% endif %}{{ inv('auth_original') }}> <span>本著作係著作人之原創性著作，有權依本授權書內容進行各項授權，且未侵害任何第三人之智慧財產權。</span></label>
-        {{ err('auth_original') }}
+        <label class="consent"><input type="checkbox" name="auth_license" value="yes"{% if form.auth_license %} checked{% endif %}{{ inv('auth_license') }}> <span>本人同意授予{{ conf.society }}非專屬授權，得為會議行政、摘要集編印及學術交流等目的，透過紙本、網際網路及其他公開傳輸方式，重製、公開傳輸及提供本摘要予公眾檢索、瀏覽、下載及列印。此授權不影響著作人原有之著作權。</span></label>
+        {{ err('auth_license') }}
       </div>
     </fieldset>
 
-    <div>
-      <label class="consent"><input type="checkbox" name="consent" value="yes"{% if form.consent %} checked{% endif %}> 我同意主辦單位為會議行政與摘要集編印之目的使用上述資料；摘要經審查後可能公開於本網站。</label>
-      {{ err('consent') }}
-    </div>
     <div><button type="submit" class="btn" style="padding: 14px 36px; font-size: 17px">送出摘要</button></div>
   </form>
 

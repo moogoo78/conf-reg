@@ -6,14 +6,16 @@
 {% block main %}
 <div class="wrap form-page narrow">
   <div class="stack">
-    <h1 class="serif">報名結果</h1>
+    <h1 class="serif">{{ '會費繳納結果' if r.kind == 'dues' else '報名結果' }}</h1>
     <div class="card facts-list">
-      <p class="status-line"><span class="pill{% if r.pay_status == 'confirmed' %} on{% elif r.pay_status == 'reported' %} wait{% endif %}">{{ PAY_STATUS[r.pay_status] }}</span></p>
+      <p class="status-line"><span class="pill{% if r.pay_status == 'confirmed' %} on{% elif r.pay_status == 'reported' %} wait{% endif %}">{{ pay_label(r) }}</span></p>
       <dl>
-        <dt>報名編號</dt><dd>{{ r.reg_no }}</dd>
+        <dt>{{ '編號' if r.kind == 'dues' else '報名編號' }}</dt><dd>{{ r.reg_no }}</dd>
         <dt>姓名</dt><dd>{{ r.name }}</dd>
         <dt>身分</dt><dd>{{ labels.get(r.identity, r.identity) }}</dd>
         {% if r.member_status %}<dt>會員狀態</dt><dd>{{ r.member_status }}</dd>{% endif %}
+        {% if r.proxy_name %}<dt>代理出席會員</dt><dd>{{ r.proxy_name }}</dd>{% endif %}
+        {% if r.lodging %}<dt>住宿需求</dt><dd>{{ lodging_text(r) }}</dd>{% endif %}
         {% for n, v in r | fee_items %}<dt>{{ n }}</dt><dd>{{ v | money }}</dd>{% endfor %}
         <dt>應繳金額</dt><dd><strong>{{ r.fee | money }}</strong></dd>
         {% if r.reported_at %}
@@ -25,18 +27,29 @@
     </div>
 
     {% if r.pay_status != 'confirmed' %}
-    <div class="payment"><strong>繳費方式</strong>
-
-{{ conf.payment_info }}</div>
+    <div class="payment"><strong>繳費方式</strong>{% include "_payment.html" %}</div>
     <form method="post" novalidate class="js-form">
       <input type="hidden" name="csrf" value="{{ csrf_token }}">
       <input type="hidden" name="reg_no" value="{{ r.reg_no }}">
       <fieldset>
         <legend>{{ '修改繳費資訊' if r.reported_at else '回報繳費' }}</legend>
-        <label class="field">繳費時間 *
-          <input type="datetime-local" name="paid_at" value="{{ form.paid_at }}" max="{{ now_local }}" required{{ inv('paid_at') }}>
+        <div class="field">
+          <div class="when">
+            <label class="field">繳費日期 *
+              <input type="date" name="paid_date" value="{{ form.paid_date }}" max="{{ today }}" required{{ inv('paid_at') }}>
+            </label>
+            <div class="field"><label for="paid_time">繳費時間（24 小時制）*</label>
+              <div class="time-row">
+                <input type="text" id="paid_time" name="paid_time" value="{{ form.paid_time }}" maxlength="5" placeholder="例如 14:30" autocomplete="off" required{{ inv('paid_at') }}>
+                <span class="time-pick" hidden>
+                  <select aria-label="選擇小時"><option value="">時</option>{% for h in range(24) %}<option>{{ '%02d' % h }}</option>{% endfor %}</select>:<select aria-label="選擇分鐘"><option value="">分</option>{% for m in range(60) %}<option>{{ '%02d' % m }}</option>{% endfor %}</select>
+                </span>
+              </div>
+            </div>
+          </div>
+          <p class="note">時間可直接輸入，也可用右側選單挑選。</p>
           {{ err('paid_at') }}
-        </label>
+        </div>
         <label class="field">帳號末五碼 *
           <input type="text" name="pay_last5" value="{{ form.pay_last5 }}" inputmode="numeric" maxlength="5" autocomplete="off" required{{ inv('pay_last5') }}>
           {{ err('pay_last5') }}
@@ -53,4 +66,5 @@
   </div>
 </div>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='form.js') }}"></script>{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='form.js') }}"></script>
+<script src="{{ url_for('static', filename='copy.js') }}"></script>{% endblock %}

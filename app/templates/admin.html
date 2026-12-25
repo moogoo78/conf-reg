@@ -9,26 +9,28 @@
   </div>
   <div class="stats">
     <div class="card"><span class="note">報名人數</span><br><strong>{{ counts.total }}</strong></div>
+    <div class="card"><span class="note">只繳會費</span><br><strong>{{ counts.dues }}</strong></div>
     <div class="card"><span class="note">摘要</span><br><strong><a href="{{ url_for('admin_abstracts') }}">{{ counts.abstracts }}</a></strong></div>
     <div class="card"><span class="note">應收總額</span><br><strong>{{ counts.fee | money }}</strong></div>
     <div class="card"><span class="note">已確認繳費</span><br><strong>{{ counts.confirmed_fee | money }}</strong></div>
   </div>
   <nav class="tabs" aria-label="依報名狀態篩選">
-    <a href="{{ url_for('admin') }}"{% if not only %} aria-current="page"{% endif %}>全部（{{ counts.total }}）</a>
+    <a href="{{ url_for('admin') }}"{% if not only %} aria-current="page"{% endif %}>全部（{{ counts.all }}）</a>
     {% for k, label in PAY_STATUS.items() %}
     <a href="{{ url_for('admin', status=k) }}"{% if only == k %} aria-current="page"{% endif %}>{{ label }}（{{ counts[k] }}）</a>
     {% endfor %}
+    <a href="{{ url_for('admin', status='dues') }}"{% if only == 'dues' %} aria-current="page"{% endif %}>只繳會費（{{ counts.dues }}）</a>
   </nav>
   <div class="table-box">
     <table>
-      <thead><tr><th>編號</th><th>姓名</th><th>報名狀態</th><th>應繳</th><th>繳費回報</th><th>身分</th><th>會員狀態</th><th>單位</th><th>Email</th><th>午餐</th><th>學生證</th><th>報名時間</th></tr></thead>
+      <thead><tr><th>編號</th><th>姓名</th><th>報名狀態</th><th>應繳</th><th>繳費回報</th><th>身分</th><th>會員狀態</th><th>單位</th><th>Email</th><th>午餐</th><th>住宿</th><th>通訊地址</th><th>代理出席</th><th>上傳檔案</th><th>報名時間</th></tr></thead>
       <tbody>
       {% for r in rows %}
       <tr>
-        <td>{{ r.reg_no }}</td>
+        <td>{{ r.reg_no }}{% if r.kind == 'dues' %}<br><span class="pill">只繳會費</span>{% endif %}</td>
         <td>{{ r.name }}</td>
         <td>
-          <span class="pill{% if r.pay_status == 'confirmed' %} on{% elif r.pay_status == 'reported' %} wait{% endif %}">{{ PAY_STATUS[r.pay_status] }}</span>
+          <span class="pill{% if r.pay_status == 'confirmed' %} on{% elif r.pay_status == 'reported' %} wait{% endif %}">{{ pay_label(r) }}</span>
           <form method="post" action="{{ url_for('admin_payment', rid=r.id) }}">
             <input type="hidden" name="csrf" value="{{ csrf_token }}">
             <input type="hidden" name="status" value="{{ only or '' }}">
@@ -43,15 +45,20 @@
         <td>{{ r.member_status or '—' }}</td>
         <td>{{ r.org }}</td>
         <td><a href="mailto:{{ r.email }}">{{ r.email }}</a></td>
-        <td>{{ r.meal }}</td>
+        <td>{{ r.meal or '—' }}</td>
+        <td>{{ lodging_text(r) or '—' }}</td>
+        <td>{{ r.address or '—' }}</td>
+        <td>{{ r.proxy_name or '—' }}</td>
         <td>
-          {% if r.student_file %}<a href="{{ url_for('admin_file', rid=r.id, kind='student') }}">正面</a>{% endif %}
-          {% if r.student_back_file %}<a href="{{ url_for('admin_file', rid=r.id, kind='student_back') }}">反面</a>{% endif %}
+          {% if r.student_file %}<a href="{{ url_for('admin_file', rid=r.id, kind='student') }}">學生證正面</a>{% endif %}
+          {% if r.student_back_file %}<a href="{{ url_for('admin_file', rid=r.id, kind='student_back') }}">學生證反面</a>{% endif %}
+          {% if r.application_file %}<a href="{{ url_for('admin_file', rid=r.id, kind='application') }}">入會申請書</a>{% endif %}
+          {% if r.proxy_file %}<a href="{{ url_for('admin_file', rid=r.id, kind='proxy') }}">委託書</a>{% endif %}
         </td>
         <td>{{ r.created_at[:16].replace('T', ' ') }}</td>
       </tr>
       {% else %}
-      <tr><td colspan="12" class="note">{{ "沒有這個狀態的報名。" if only else "目前還沒有報名資料。" }}</td></tr>
+      <tr><td colspan="15" class="note">{{ "沒有這個狀態的報名。" if only else "目前還沒有報名資料。" }}</td></tr>
       {% endfor %}
       </tbody>
     </table>

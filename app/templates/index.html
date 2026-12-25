@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block nav %}
 <div class="nav-links">
-  <a href="#info">會議資訊</a>
+  <a href="#info">重要日期</a>
   <a href="#agenda">議程</a>
   <a href="#abstract">摘要繳交</a>
   <a href="{{ url_for('abstracts') }}">摘要</a>
@@ -13,49 +13,28 @@
 {% endblock %}
 
 {% block main %}
-<section class="wrap hero" id="top">
-  <div class="hero-text">
-    <p class="eyebrow">{{ conf.edition }}</p>
-    <h1 class="serif">{{ conf.title }}</h1>
-    <p class="lead">{{ conf.theme }}</p>
+<section class="hero" id="top" style="--banner-bg: {{ conf.banner_bg | default('#545454') }}">
+  <h1 class="sr-only">{{ conf.edition }}：{{ conf.title }}</h1>
+  <img src="{{ url_for('media', name=conf.banner) }}" width="2000" height="1044" alt="{{ conf.edition }}「{{ conf.title }}」主視覺。活動時間：{{ conf.date_text }}；活動地點：{{ conf.venue }}">
+</section>
+
+<section class="band" id="info">
+  <div class="wrap hero-actions">
     <div class="actions">
       {% if st.registration_open %}
         <a class="btn" href="{{ url_for('register') }}">線上報名</a>
+        <a class="btn btn-outline" href="{{ url_for('dues') }}">只繳會費</a>
       {% else %}
         <span class="btn btn-outline" aria-disabled="true">報名已截止</span>
       {% endif %}
       {% if st.abstract_open %}<a class="btn btn-outline" href="{{ url_for('submit_abstract') }}">繳交摘要</a>
       {% else %}<a class="btn btn-outline" href="{{ url_for('abstracts') }}">瀏覽摘要</a>{% endif %}
+      <a class="btn btn-outline" href="{{ url_for('lookup') }}">查詢報名／回報繳費</a>
     </div>
-  </div>
-  <figure class="specimen">
-    <svg viewBox="0 0 300 260" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="蕨類標本線稿" style="color: var(--accent)">
-      <path d="M150 250 C150 190 148 120 160 20"/>
-      <path d="M151 220 C120 212 96 196 78 172"/><path d="M151 220 C182 210 206 194 222 170"/>
-      <path d="M150 190 C122 182 100 166 86 144"/><path d="M150 190 C178 180 200 164 214 142"/>
-      <path d="M151 160 C126 152 108 138 96 118"/><path d="M151 160 C176 150 194 136 204 116"/>
-      <path d="M153 130 C132 122 118 110 108 94"/><path d="M153 130 C174 120 188 108 196 92"/>
-      <path d="M156 100 C140 94 130 84 122 72"/><path d="M156 100 C172 92 182 82 188 70"/>
-      <path d="M158 70 C148 64 142 56 138 48"/><path d="M158 70 C168 64 174 56 176 48"/>
-      <path d="M106 186l-6 8M120 196l-4 9M184 196l4 9M198 186l6 8M114 156l-6 7M188 156l6 7"/>
-    </svg>
-    <figcaption>
-      <div class="label-head serif">研討會 · 採集標籤</div>
-      <dl>
-        <dt>日期</dt><dd>{{ conf.date_text }}</dd>
-        <dt>地點</dt><dd>{{ conf.venue }}</dd>
-        <dt>截止</dt><dd>{{ conf.deadlines.registration | date }}</dd>
-      </dl>
-    </figcaption>
-  </figure>
-</section>
-
-<section class="band" id="info">
-  <div class="wrap facts">
-    <div><p class="k">會議日期</p><p class="v">{{ conf.date_text }}</p></div>
-    <div><p class="k">會議地點</p><p class="v">{{ conf.venue }}</p></div>
-    <div><p class="k">摘要截止</p><p class="v">{{ conf.deadlines.abstract | deadline }}</p></div>
-    <div><p class="k">報名截止</p><p class="v">{{ conf.deadlines.registration | deadline }}</p></div>
+    <div class="facts">
+      <div><p class="k">摘要截止</p><p class="v">{{ conf.deadlines.abstract | deadline }}</p></div>
+      <div><p class="k">報名截止</p><p class="v">{{ conf.deadlines.registration | deadline }}</p></div>
+    </div>
   </div>
 </section>
 
@@ -65,8 +44,9 @@
     {% for day in conf.agenda %}
     <div class="card day">
       <h3>{{ day.label }}</h3>
-      {% for t, title in day['items'] %}
-      <div class="slot"><span class="t">{{ t }}</span><span>{{ title }}</span></div>
+      {% for item in day['items'] %}
+      <div class="slot"><span class="t">{{ item[0] }}</span><span>{{ item[1] }}{% if item[2] %}
+<a href="{{ url_for('page', slug=item[2]) }}">活動詳情與報名 →</a>{% endif %}</span></div>
       {% endfor %}
     </div>
     {% endfor %}
@@ -77,7 +57,7 @@
   <div class="split">
     <div class="intro">
       <h2 class="serif">摘要繳交</h2>
-      <p class="body">在網站上直接填寫，不需上傳檔案。繳交摘要與報名年會分開進行。審查結果將於 {{ conf.review_notice }} 以電子郵件通知。</p>
+      <p class="body">在網站上直接填寫，不需上傳檔案。繳交摘要與報名年會分開進行。審查結果將以電子郵件通知。</p>
       {% if st.abstract_open %}
       <div class="actions"><a class="btn" href="{{ url_for('submit_abstract') }}">繳交摘要</a></div>
       {% else %}
@@ -110,18 +90,17 @@
     </div>
     {% endfor %}
   </div>
-  <p class="note">{{ conf.fee_note }}學生身分需於報名時上傳學生證正反面。繳費方式將於報名完成後提供，繳費後請到<a href="{{ url_for('lookup') }}">查詢報名</a>回報。</p>
+  <p class="note">{{ conf.fee_note }}學生身分需於報名時上傳學生證正反面。不參加年會、只繳會費者，請填寫<a href="{{ url_for('dues') }}">只繳會費</a>表單。</p>
+  <div class="card payment-card">
+    <h3 class="notes-h">匯款資訊</h3>
+    {% include "_payment.html" %}
+  </div>
 </section>
 
 <section class="wrap section last" id="venue">
-  <div class="split">
-    <div class="intro">
-      <h2 class="serif">交通</h2>
-      <p class="body">{{ conf.venue }}<br>{{ conf.address }}</p>
-      <p class="body">{{ conf.transport }}</p>
-      {% if conf.map_url %}<p class="body"><a href="{{ conf.map_url }}" target="_blank" rel="noopener">在地圖上開啟</a></p>{% endif %}
-    </div>
-    <div class="map" aria-hidden="true">會場地圖</div>
-  </div>
+  <h2 class="serif">交通資訊</h2>
+  <div class="card prose">{{ transport }}</div>
 </section>
 {% endblock %}
+
+{% block scripts %}<script src="{{ url_for('static', filename='copy.js') }}"></script>{% endblock %}

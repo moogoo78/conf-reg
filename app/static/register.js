@@ -1,4 +1,4 @@
-// 報名表：查詢會員狀態並限制可選身分、顯示學生證欄位、更新右側明細。
+// 報名與會費表單：自動查詢會員狀態並限制可選身分、顯示學生證欄位、更新右側明細。
 // 沒有 JS 時表單仍可送出，會員狀態由伺服器在送出時檢查。
 (function () {
   var form = document.getElementById('reg-form');
@@ -6,7 +6,8 @@
   var fees = JSON.parse(form.dataset.fees);
   var studentBlock = document.getElementById('student-block');
   var nameInput = document.getElementById('name');
-  var checkBtn = document.getElementById('member-check');
+  var duplicate = document.getElementById('duplicate-note');
+  var application = document.getElementById('application-block');
   var result = document.getElementById('member-result');
   var sMember = document.getElementById('s-member');
   var sItems = document.getElementById('s-items');
@@ -48,6 +49,8 @@
     lastName = null;
     sMember.textContent = '—';
     result.textContent = message;
+    duplicate.hidden = true;
+    application.hidden = true;
     allow(null);
   }
 
@@ -66,7 +69,9 @@
       .then(function (d) {
         if (mine !== seq) return;
         if (d.error) { reset(d.error); return; }
-        result.textContent = '會員狀態：' + d.status;
+        result.textContent = '會員狀態：' + d.status + d.note;
+        duplicate.hidden = !d.duplicate;
+        application.hidden = !d.needs_application;
         sMember.textContent = d.status;
         allow(d.allowed);
       })
@@ -75,11 +80,9 @@
       });
   }
 
-  checkBtn.hidden = false;
-  checkBtn.addEventListener('click', lookup);
   nameInput.addEventListener('change', lookup);
   nameInput.addEventListener('input', function () {
-    if (nameInput.value.trim() !== lastName) reset('姓名已變更，請重新查詢會員狀態。');
+    if (nameInput.value.trim() !== lastName) reset('姓名填寫完成後，會自動查詢會員狀態。');
   });
   nameInput.addEventListener('keydown', function (e) {
     if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); lookup(); }

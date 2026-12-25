@@ -10,9 +10,14 @@
   var preview = document.getElementById('preview');
   var body = form.querySelector('textarea[name=body]');
 
-  // 與伺服器相同的規則：含中文字時以字計（不含空白），否則以英文字數計
+  var FULL = /[\u2014\u2026\u3001-\u30ff\u3100-\u312f\u3400-\u9fff\uf900-\ufaff\ufe30-\ufe4f\uff01-\uff60\uffe0-\uffe6\u{20000}-\u{3ffff}]/gu;
+
+  // 與伺服器 count_abstract 相同的規則：含中文字時計全形字與全形標點，夾雜的英文單字各算 1 字；否則以英文字數計
   function count(text) {
-    if (CJK.test(text)) return { n: text.replace(/\s/g, '').length, zh: true };
+    if (CJK.test(text)) {
+      var words = text.replace(FULL, ' ').split(/\s+/).filter(function (w) { return /[\p{L}\p{N}]/u.test(w); });
+      return { n: (text.match(FULL) || []).length + words.length, zh: true };
+    }
     var t = text.trim();
     return { n: t ? t.split(/\s+/).length : 0, zh: false };
   }

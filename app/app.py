@@ -16,10 +16,12 @@ from email.message import EmailMessage
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import markdown
 import yaml
 import antispam
 from flask import (Flask, Response, abort, g, redirect, render_template,
-                   request, send_file, session, url_for)
+                   request, send_file, send_from_directory, session, url_for)
+from markupsafe import Markup
 from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.middleware.proxy_fix import ProxyFix
 
@@ -32,8 +34,21 @@ MAX_FILE = 10 * 1024 * 1024
 
 STUDENT_ID_TYPES = {".pdf": [b"%PDF"], ".jpg": [b"\xff\xd8\xff"], ".jpeg": [b"\xff\xd8\xff"],
                     ".png": [b"\x89PNG\r\n\x1a\n"]}
+# 入會申請書可能是填好的 Word 檔
+FORM_TYPES = {**STUDENT_ID_TYPES, ".doc": [b"\xd0\xcf\x11\xe0"], ".docx": [b"PK\x03\x04"]}
+# 報名與會費表單的上傳欄位：{欄位名稱: (名稱, 可接受的格式)}，資料庫另有對應的 *_orig 欄位存原始檔名
+UPLOADS = {
+    "student_file": ("學生證正面", STUDENT_ID_TYPES),
+    "student_back_file": ("學生證反面", STUDENT_ID_TYPES),
+    "application_file": ("入會申請書", FORM_TYPES),
+    "proxy_file": ("代理出席委託書", STUDENT_ID_TYPES),
+}
+MEDIA_TYPES = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 CJK_RE = re.compile(r"[\u3400-\u9fff\uf900-\ufaff]")
+# 全形字：中文字、注音、假名與全形標點（含破折號、刪節號）。abstract.js 有相同的規則，要一起改
+FULLWIDTH_RE = re.compile(r"[\u2014\u2026\u3001-\u30ff\u3100-\u312f\u3400-\u9fff\uf900-\ufaff"
+                          r"\ufe30-\ufe4f\uff01-\uff60\uffe0-\uffe6\U00020000-\U0003ffff]")
 
 log = logging.getLogger("registration")
 logging.basicConfig(level=logging.INFO)
@@ -49,7 +64,7 @@ if _proxies:
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=_proxies, x_proto=_proxies, x_host=_proxies)
 app.config.update(
     SECRET_KEY=secret_key,
-    MAX_CONTENT_LENGTH=2 * MAX_FILE + 1024 * 1024,
+    MAX_CONTENT_LENGTH=len(UPLOADS) * MAX_FILE + 1024 * 1024,
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
     SESSION_COOKIE_SECURE=os.environ.get("COOKIE_SECURE", "false").lower() == "true",
@@ -76,6 +91,13 @@ def load_conf():
         c["deadlines"] = {k: _to_date(v) for k, v in c["deadlines"].items()}
         _conf_cache.update(mtime=mtime, conf=c)
     return _conf_cache["conf"]
+
+
+def render_md(path):
+    """把主辦單位寫在 conference/ 的 Markdown 轉成 HTML（內容由主辦單位提供，視為可信）。"""
+    if not path.is_file():
+        return ""
+    return Markup(markdown.markdown(path.read_text(encoding="utf-8"), extensions=["nl2br", "sane_lists"]))
 
 
 def ends(day):
@@ -181,10 +203,21 @@ NEW_COLUMNS = {
         "reported_at": "TEXT",
         "confirmed_at": "TEXT",
         "confirmed_by": "TEXT",
+        "kind": "TEXT NOT NULL DEFAULT 'conference'",   # conference 報名年會；dues 只繳會費
+        "address": "TEXT",
+        "lodging": "TEXT",              # JSON：{"3/5（五）": "單床房"}，沒有需求的日期不列
+        "application_file": "TEXT",
+        "application_orig": "TEXT",
+        "proxy_name": "TEXT",
+        "proxy_file": "TEXT",
+        "proxy_orig": "TEXT",
     },
     "abstracts": {
         "auth_license": "INTEGER NOT NULL DEFAULT 0",
         "auth_original": "INTEGER NOT NULL DEFAULT 0",
+        "approved_at": "TEXT",
+        "approved_by": "TEXT",
+        "approve_mailed_at": "TEXT",
     },
 }
 
@@ -219,6 +252,9 @@ def init_storage():
                     # 多個 gunicorn worker 同時啟動時，可能已由另一個補上
                     if "duplicate column" not in str(e):
                         raise
+        # 「榮譽」已改稱「名譽會員」
+        conn.execute("UPDATE members SET status='名譽會員' WHERE status='榮譽'")
+        conn.execute("UPDATE registrations SET member_status='名譽會員' WHERE member_status='榮譽'")
         conn.executescript(antispam.SCHEMA)
 
 
@@ -289,23 +325,33 @@ def send_mail(to, subject, body):
         server.send_message(msg)
 
 
+def payment_text(conf):
+    b = conf.get("bank") or {}
+    lines = [f"{label}：{b[k]}" for k, label in [("name", "銀行"), ("account", "帳號"), ("holder", "戶名")] if b.get(k)]
+    return "\n".join(lines + [conf.get("payment_info", "").strip()]).strip()
+
+
 def confirmation_body(conf, r, ident_label, lookup_url):
+    dues = r["kind"] == "dues"
+    lodging = lodging_text(r)
     lines = [
         f"{r['name']} 您好：",
         "",
-        f"已收到您的「{conf['title']}」報名。",
-        f"報名編號：{r['reg_no']}",
+        "已收到您的會費繳納資料。" if dues else f"已收到您的「{conf['title']}」報名。",
+        f"{'編號' if dues else '報名編號'}：{r['reg_no']}",
         f"身分：{ident_label}",
         f"應繳金額：{money(r['fee'])}（"
         + "、".join(f"{n} {money(v)}" for n, v in json.loads(r["fee_items"])) + "）",
-        f"報名狀態：{PAY_STATUS[r['pay_status']]}",
+        f"狀態：{pay_label(r)}",
+        *([f"代理出席會員：{r['proxy_name']}"] if dues else []),
+        *([f"住宿需求：{lodging}"] if lodging else []),
         "",
         "繳費方式：",
-        conf.get("payment_info", "").strip(),
+        payment_text(conf),
         "",
-        f"回報繳費與查詢報名結果（需填報名編號與電子郵件）：{lookup_url}",
+        f"回報繳費與查詢結果（需填編號與姓名）：{lookup_url}",
         "",
-        f"會議日期：{conf['date_text']}　地點：{conf['venue']}",
+        *([] if dues else [f"會議日期：{conf['date_text']}　地點：{conf['venue']}"]),
         f"如有問題請來信 {conf['contact_email']}",
         "",
         conf["society"],
@@ -330,6 +376,22 @@ def abstract_mail_body(conf, a):
         conf["society"],
     ]
     return "\n".join(lines)
+
+
+def approval_mail_body(conf, a):
+    return "\n".join([
+        f"{a['contact_name']} 您好：",
+        "",
+        f"您為「{conf['title']}」繳交的摘要已通過審查。",
+        f"摘要編號：{a['abs_no']}",
+        f"類型：{a['type']}",
+        f"標題：{a['title']}",
+        "",
+        f"會議日期：{conf['date_text']}　地點：{conf['venue']}",
+        f"如有問題請來信 {conf['contact_email']}",
+        "",
+        conf["society"],
+    ])
 
 
 def try_mail(to, subject, body, tag):
@@ -358,9 +420,10 @@ def abstract_conf(conf):
 
 
 def count_abstract(text):
-    """含中文字時以字計（不含空白與換行），否則以英文字數計。回傳 (數量, 'zh' 或 'en')。"""
+    """含中文字時計全形字與全形標點，夾雜的英文單字各算 1 字；否則以英文字數計。回傳 (數量, 'zh' 或 'en')。"""
     if CJK_RE.search(text):
-        return len(re.sub(r"\s", "", text)), "zh"
+        words = [w for w in FULLWIDTH_RE.sub(" ", text).split() if any(ch.isalnum() for ch in w)]
+        return len(FULLWIDTH_RE.findall(text)) + len(words), "zh"
     return len(text.split()), "en"
 
 
@@ -389,7 +452,8 @@ def abstract_view(row):
             "keywords": json.loads(row["keywords"]), "lang": row["lang"],
             "contact_name": row["contact_name"], "contact_email": row["contact_email"],
             "created_at": row["created_at"], "published": bool(row["published"]),
-            "authorized": bool(row["auth_license"] and row["auth_original"])}
+            "authorized": bool(row["auth_license"] and row["auth_original"]),
+            "approved_at": row["approved_at"], "approve_mailed_at": row["approve_mailed_at"]}
 
 
 # ---------- 防灌表（報名與摘要共用） ----------
@@ -422,7 +486,26 @@ def captcha_error(errors, captcha_ok, too_fast):
 @app.get("/")
 def index():
     ac = abstract_conf(load_conf())
-    return render_template("index.html", ac=ac, abstract_types=ac["types"])
+    return render_template("index.html", ac=ac, abstract_types=ac["types"],
+                           transport=render_md(CONF_DIR / "transport.md"))
+
+
+@app.get("/media/<name>")
+def media(name):
+    if os.path.splitext(name)[1].lower() not in MEDIA_TYPES:
+        abort(404)
+    return send_from_directory(CONF_DIR / "files", name, max_age=3600)
+
+
+@app.get("/pages/<slug>")
+def page(slug):
+    if not re.fullmatch(r"[a-z0-9-]+", slug):
+        abort(404)
+    path = CONF_DIR / "pages" / f"{slug}.md"
+    if not path.is_file():
+        abort(404)
+    title = path.read_text(encoding="utf-8").split("\n", 1)[0].lstrip("# ").strip()
+    return render_template("page.html", title=title, content=render_md(path))
 
 
 @app.get("/files/abstract-template")
@@ -450,8 +533,13 @@ def identity_labels(conf):
 
 # ---------- 會員狀態 ----------
 # 同名多筆時，取排在前面的狀態
-MEMBER_STATUSES = ["有效", "榮譽", "無效", "已退會"]
-MEMBER_PRICE = {"有效", "榮譽", "無效"}    # 適用會員價
+MEMBER_STATUSES = ["有效", "名譽會員", "無效", "已退會"]
+STATUS_ALIASES = {"榮譽": "名譽會員", "榮譽會員": "名譽會員", "名譽": "名譽會員"}    # 匯入名冊時自動改成正式用詞
+MEMBER_PRICE = {"有效", "名譽會員", "無效"}    # 適用會員價
+STATUS_NOTES = {
+    "無效": "（因前一年未繳會費故為無效會員狀態；連續二年未繳納會費者，視為自動退會）",
+    "已退會": "（連續二年未繳納會費者，視為自動退會）",
+}
 NOT_FOUND = "查無資料"
 NO_ROSTER = "未查詢（名冊未匯入）"
 
@@ -475,6 +563,19 @@ def allowed_identities(fees, mstatus):
     return [k for k, f in fees.items() if f["member"] == (mstatus in MEMBER_PRICE)]
 
 
+def registered_names(conn, kind=None):
+    """已送出資料的姓名（比對用）；kind 可只取報名年會或只繳會費者。"""
+    sql, args = ("SELECT name FROM registrations WHERE kind=?", (kind,)) if kind else ("SELECT name FROM registrations", ())
+    return {name_key(r[0]) for r in conn.execute(sql, args)}
+
+
+def member_info(conn, name):
+    """報名表姓名欄下方要顯示的資訊。"""
+    s = member_status(conn, name)
+    return {"status": s, "note": STATUS_NOTES.get(s, ""), "needs_application": s == NOT_FOUND,
+            "duplicate": name_key(name) in registered_names(conn)}
+
+
 @app.post("/member-status")
 def member_status_lookup():
     check_csrf()
@@ -485,8 +586,8 @@ def member_status_lookup():
     if antispam.over_limit(conn, ip, "member", antispam.MEMBER_LOOKUPS_PER_10MIN, 600):
         return {"error": "查詢次數過多，請稍後再試。"}, 429
     antispam.hit(conn, ip, "member")
-    s = member_status(conn, name)
-    return {"status": s, "allowed": allowed_identities(fee_table(load_conf()), s)}
+    info = member_info(conn, name)
+    return {**info, "allowed": allowed_identities(fee_table(load_conf()), info["status"])}
 
 
 # ---------- 報名狀態與繳費回報 ----------
@@ -495,7 +596,22 @@ PAY_STATUS = {
     "reported": "已回報繳費，待確認",
     "confirmed": "確認已繳費，報名成功",
 }
-app.jinja_env.globals["PAY_STATUS"] = PAY_STATUS
+DUES_STATUS = {
+    "registered": "已送出，待繳費",
+    "reported": "已回報繳費，待確認",
+    "confirmed": "確認已繳費",
+}
+
+
+def pay_label(r):
+    return (DUES_STATUS if r["kind"] == "dues" else PAY_STATUS)[r["pay_status"]]
+
+
+def lodging_text(row):
+    return "；".join(f"{n} {v}" for n, v in json.loads(row["lodging"] or "{}").items())
+
+
+app.jinja_env.globals.update(PAY_STATUS=PAY_STATUS, pay_label=pay_label, lodging_text=lodging_text)
 
 
 @app.template_filter("fee_items")
@@ -512,27 +628,62 @@ def lookup():
         if antispam.over_limit(conn, ip, "lookup_fail", antispam.LOOKUP_FAILS_PER_10MIN, 600):
             return render_template("message.html", heading="查詢次數過多",
                                    text="這個網路在短時間內查詢失敗太多次，請稍後再試。"), 429
-        form = {k: (request.form.get(k) or "").strip() for k in ["reg_no", "email"]}
+        form = {k: (request.form.get(k) or "").strip() for k in ["reg_no", "name"]}
         row = conn.execute("SELECT * FROM registrations WHERE reg_no=?",
                            (unicodedata.normalize("NFKC", form["reg_no"]).upper(),)).fetchone()
-        if row and row["email"].casefold() == form["email"].casefold():
+        if row and name_key(row["name"]) == name_key(form["name"]):
             session["view_reg"] = row["reg_no"]
             return redirect(url_for("registration"))
         antispam.hit(conn, ip, "lookup_fail")
-        error = "找不到符合的報名資料，請確認報名編號與報名時填寫的電子郵件。"
-    return render_template("lookup.html", form=form, error=error), (400 if error else 200)
+        error = "找不到符合的報名資料，請確認報名編號與報名時填寫的姓名。"
+    return render_template("lookup.html", form=form, error=error, can_mail=smtp_ready()), (400 if error else 200)
+
+
+@app.post("/registration/forgot")
+def forgot_reg_no():
+    """把報名編號寄到報名時填的信箱。不論有沒有找到，畫面都相同，避免被用來探查誰有報名。"""
+    check_csrf()
+    if not smtp_ready():
+        abort(404)
+    conf, conn, ip = load_conf(), db(), request.remote_addr or "?"
+    if antispam.over_limit(conn, ip, "forgot", antispam.FORGOTS_PER_10MIN, 600):
+        return render_template("message.html", heading="申請次數過多",
+                               text="這個網路在短時間內申請太多次，請稍後再試。"), 429
+    antispam.hit(conn, ip, "forgot")
+    name, email = ((request.form.get(k) or "").strip() for k in ["name", "email"])
+    if not name or not EMAIL_RE.match(email):
+        return render_template("lookup.html", form={}, error=None, can_mail=True, forgot={"name": name, "email": email},
+                               forgot_error="請填寫姓名與正確的電子郵件。"), 400
+    rows = [r for r in conn.execute("SELECT * FROM registrations ORDER BY id")
+            if r["email"].casefold() == email.casefold() and name_key(r["name"]) == name_key(name)]
+    # 同一信箱每小時最多寄 3 封，避免被拿來騷擾別人
+    to = email.casefold()
+    if rows and not antispam.over_limit(conn, to, "forgot_to", 3, 3600):
+        antispam.hit(conn, to, "forgot_to")
+        numbers = "\n".join(f"{r['reg_no']}（{'只繳會費' if r['kind'] == 'dues' else '年會報名'}，{pay_label(r)}）" for r in rows)
+        try_mail(rows[0]["email"], f"【報名編號】{conf['title']}", "\n".join([
+            f"{rows[0]['name']} 您好：", "", "您申請查詢的報名編號如下：", numbers, "",
+            f"查詢報名與回報繳費：{url_for('lookup', _external=True)}", "",
+            "如果您沒有提出申請，請忽略這封信。", f"聯絡信箱：{conf['contact_email']}", "", conf["society"]]), "忘記編號")
+    return render_template("message.html", heading="已收到申請",
+                           text=f"如果姓名與電子郵件和報名資料相符，報名編號會寄到 {email}。"
+                                f"沒有收到的話，請檢查垃圾郵件匣，或來信 {conf['contact_email']}。")
 
 
 def parse_payment(form):
     """檢查繳費回報，回傳 (整理後的值, 錯誤)。"""
     errors, amount = {}, None
     norm = {k: unicodedata.normalize("NFKC", v) for k, v in form.items()}
+    paid_at = None
     try:
-        paid = dt.datetime.strptime(norm["paid_at"], "%Y-%m-%dT%H:%M").replace(tzinfo=TZ)
+        # 時間為 24 小時制，也接受 1430、9:05 這類寫法
+        m = re.fullmatch(r"(\d{1,2}):?(\d{2})", norm["paid_time"])
+        paid = dt.datetime.strptime(f"{norm['paid_date']} {m[1]}:{m[2]}" if m else "", "%Y-%m-%d %H:%M").replace(tzinfo=TZ)
+        paid_at = paid.strftime("%Y-%m-%dT%H:%M")
         if paid > dt.datetime.now(TZ) + dt.timedelta(minutes=5):
             errors["paid_at"] = "繳費時間不能晚於現在。"
     except ValueError:
-        errors["paid_at"] = "請填寫繳費時間。"
+        errors["paid_at"] = "請填寫繳費日期與時間（24 小時制，例如 14:30）。"
     if not re.fullmatch(r"[0-9]{5}", norm["pay_last5"]):
         errors["pay_last5"] = "請填寫 5 位數字。"
     digits = norm["pay_amount"].replace(",", "")
@@ -540,7 +691,7 @@ def parse_payment(form):
         amount = int(digits)
     else:
         errors["pay_amount"] = "請填寫繳費金額（數字）。"
-    return (norm["paid_at"], norm["pay_last5"], amount), errors
+    return (paid_at, norm["pay_last5"], amount), errors
 
 
 @app.route("/registration", methods=["GET", "POST"])
@@ -549,7 +700,8 @@ def registration():
     row = conn.execute("SELECT * FROM registrations WHERE reg_no=?", (session.get("view_reg"),)).fetchone()
     if not row:
         return redirect(url_for("lookup"))
-    form, errors = {k: row[k] or "" for k in ["paid_at", "pay_last5", "pay_amount"]}, {}
+    form, errors = {k: row[k] or "" for k in ["pay_last5", "pay_amount"]}, {}
+    form["paid_date"], _, form["paid_time"] = (row["paid_at"] or "").partition("T")
     if request.method == "POST":
         check_csrf()
         # 同時開著兩筆報名的分頁時，避免把繳費資訊記到另一筆
@@ -566,7 +718,7 @@ def registration():
                     (*values, dt.datetime.now(TZ).isoformat(timespec="seconds"), row["id"]))
             return redirect(url_for("registration"))
     return render_template("registration.html", r=row, form=form, errors=errors,
-                           now_local=dt.datetime.now(TZ).strftime("%Y-%m-%dT%H:%M"),
+                           today=dt.datetime.now(TZ).strftime("%Y-%m-%d"),
                            labels=identity_labels(load_conf())), (400 if errors else 200)
 
 
@@ -582,24 +734,44 @@ def captcha_image():
     return Response(png, mimetype="image/png", headers={"Cache-Control": "no-store"})
 
 
+def lodging_conf(conf):
+    lo = conf.get("lodging") or {}
+    return {"note": lo.get("note", ""), "nights": lo.get("nights") or [], "rooms": lo.get("rooms") or []}
+
+
 @app.route("/register", methods=["GET", "POST"])
 def register():
+    return registration_form("conference")
+
+
+@app.route("/dues", methods=["GET", "POST"])
+def dues():
+    return registration_form("dues")
+
+
+def registration_form(kind):
+    """線上報名（conference）與只繳會費（dues）共用的表單。"""
     conf = load_conf()
-    st = status(conf)
-    if not st["registration_open"]:
-        return render_template("closed.html", what="報名"), 410
+    is_dues = kind == "dues"
+    if not status(conf)["registration_open"]:
+        return render_template("closed.html", what="會費繳納" if is_dues else "報名"), 410
     fees = fee_table(conf)
-    form, errors, mstatus = {}, {}, None
+    lodging = {"nights": []} if is_dues else lodging_conf(conf)
+    form, errors, info = {}, {}, None
     if request.method == "POST":
         check_csrf()
         blocked, ip, captcha_ok, too_fast = spam_gate("", "form_ts")
         if blocked:
             return blocked
-        form = {k: (request.form.get(k) or "").strip() for k in
-                ["identity", "name", "email", "org", "job_title", "phone", "receipt_title", "meal"]}
+        fields = ["identity", "name", "email", "org", "job_title", "phone", "receipt_title"]
+        fields += ["address", "proxy_name"] if is_dues else ["meal"]
+        form = {k: (request.form.get(k) or "").strip() for k in fields}
         form["consent"] = request.form.get("consent") == "yes"
+        form["lodging"] = [(request.form.get(f"lodging_{i}") or "").strip() for i in range(len(lodging["nights"]))]
 
-        for k, label in [("name", "姓名"), ("email", "電子郵件"), ("org", "服務單位／學校")]:
+        required = [("name", "姓名"), ("email", "電子郵件")]
+        required.append(("proxy_name", "代理出席的會員姓名") if is_dues else ("org", "服務單位／學校"))
+        for k, label in required:
             if not form[k]:
                 errors[k] = f"請填寫{label}。"
         for k, v in form.items():
@@ -611,43 +783,55 @@ def register():
             errors["identity"] = "請選擇身分別。"
         if form["name"]:
             # 以伺服器查到的狀態為準，不採信表單送來的值
-            mstatus = member_status(db(), form["name"])
+            info = member_info(db(), form["name"])
+            mstatus = info["status"]
             if "identity" not in errors and form["identity"] not in allowed_identities(fees, mstatus):
-                kind = "會員" if mstatus in MEMBER_PRICE else "非會員"
-                errors["identity"] = f"您的會員狀態為「{mstatus}」，請選擇「{kind}」的身分別。"
-        if form["meal"] not in conf["meals"]:
+                group = "會員" if mstatus in MEMBER_PRICE else "非會員"
+                errors["identity"] = f"您的會員狀態為「{mstatus}」，請選擇「{group}」的身分別。"
+        if not is_dues and form["meal"] not in conf["meals"]:
             errors["meal"] = "請選擇午餐。"
+        if any(v and v not in lodging["rooms"] for v in form["lodging"]):
+            errors["lodging"] = "請選擇住宿需求。"
         if not form["consent"]:
             errors["consent"] = "請勾選同意個人資料使用。"
         captcha_error(errors, captcha_ok, too_fast)
 
-        uploads = {}
+        needed = []
         if fees.get(form["identity"], {}).get("student"):
-            for k, side in [("student_file", "正面"), ("student_back_file", "反面")]:
-                uploads[k] = check_upload(request.files.get(k), STUDENT_ID_TYPES, k, errors)
-                if uploads[k] is None and k not in errors:
-                    errors[k] = f"請上傳學生證{side}。"
+            needed += ["student_file", "student_back_file"]
+        if info and info["needs_application"]:
+            needed.append("application_file")
+        if is_dues:
+            needed.append("proxy_file")
+        uploads = {}
+        for k in needed:
+            label, allowed = UPLOADS[k]
+            uploads[k] = check_upload(request.files.get(k), allowed, k, errors)
+            if uploads[k] is None and k not in errors:
+                errors[k] = f"請上傳{label}。"
 
         if not errors:
             saved = {}
-            front, back = uploads.get("student_file"), uploads.get("student_back_file")
             fee = fees[form["identity"]]
+            rooms = {n: v for n, v in zip(lodging["nights"], form["lodging"]) if v}
             try:
                 for k, up in uploads.items():
                     saved[k] = save_upload(up[0], up[1])
+                values = {
+                    "created_at": dt.datetime.now(TZ).isoformat(timespec="seconds"), "kind": kind,
+                    **{k: form[k] for k in fields},
+                    "lodging": json.dumps(rooms, ensure_ascii=False) if rooms else None,
+                    "fee": fee["price"], "fee_items": json.dumps(fee["items"], ensure_ascii=False),
+                    "member_status": info["status"],
+                    # 這兩個欄位保留給舊資料庫相容；摘要已改由「繳交摘要」表單處理
+                    "presentation": "none", "early_bird": 0,
+                    **saved, **{k.replace("_file", "_orig"): up[2] for k, up in uploads.items()},
+                }
                 conn = db()
                 with conn:
-                    # presentation、early_bird 欄位保留給舊資料庫相容；摘要已改由「繳交摘要」表單處理
-                    cur = conn.execute(
-                        """INSERT INTO registrations (created_at, identity, name, email, org, job_title, phone,
-                           receipt_title, meal, presentation, student_file, student_orig,
-                           student_back_file, student_back_orig, fee, fee_items, member_status, early_bird)
-                           VALUES (?,?,?,?,?,?,?,?,?,'none',?,?,?,?,?,?,?,0)""",
-                        (dt.datetime.now(TZ).isoformat(timespec="seconds"), form["identity"], form["name"],
-                         form["email"], form["org"], form["job_title"], form["phone"], form["receipt_title"],
-                         form["meal"], saved.get("student_file"), front[2] if front else None,
-                         saved.get("student_back_file"), back[2] if back else None,
-                         fee["price"], json.dumps(fee["items"], ensure_ascii=False), mstatus))
+                    # 欄位名稱都來自程式本身，不含使用者輸入
+                    cur = conn.execute(f"INSERT INTO registrations ({', '.join(values)}) "
+                                       f"VALUES ({', '.join('?' * len(values))})", tuple(values.values()))
                     reg_no = f"{conf['reg_prefix']}-{cur.lastrowid:04d}"
                     conn.execute("UPDATE registrations SET reg_no=? WHERE id=?", (reg_no, cur.lastrowid))
             except Exception:
@@ -656,22 +840,22 @@ def register():
                 raise
             row = db().execute("SELECT * FROM registrations WHERE reg_no=?", (reg_no,)).fetchone()
             ident = fees[row["identity"]]["label"]
-            mailed = try_mail(row["email"], f"【報名確認】{conf['title']}（{reg_no}）",
+            mailed = try_mail(row["email"], f"【{'會費繳納' if is_dues else '報名確認'}】{conf['title']}（{reg_no}）",
                               confirmation_body(conf, row, ident, url_for("lookup", _external=True)), reg_no)
             notify = os.environ.get("ADMIN_NOTIFY_EMAIL")
             if mailed and notify:
-                try_mail(notify, f"新報名 {reg_no}：{row['name']}（{ident}）",
+                try_mail(notify, f"{'只繳會費' if is_dues else '新報名'} {reg_no}：{row['name']}（{ident}）",
                          f"{row['name']} / {row['org']} / {row['email']}", reg_no)
             antispam.hit(db(), ip, "success")
             session["view_reg"] = reg_no
-            session["done"] = {"reg_no": reg_no, "fee": row["fee"], "mailed": mailed, "email": row["email"]}
+            session["done"] = {"reg_no": reg_no, "fee": row["fee"], "mailed": mailed, "email": row["email"], "kind": kind}
             return redirect(url_for("done"))
 
     session["form_ts"] = time.time()
     if not form:
-        form = {"identity": "", "meal": conf["meals"][0]}
-    return render_template("register.html", form=form, errors=errors, fees=fees, mstatus=mstatus,
-                           fees_json=json.dumps(fees, ensure_ascii=False)), (400 if errors else 200)
+        form = {"identity": "", "meal": conf["meals"][0], "lodging": [""] * len(lodging["nights"])}
+    return render_template("register.html", form=form, errors=errors, fees=fees, info=info, dues=is_dues,
+                           lodging=lodging, fees_json=json.dumps(fees, ensure_ascii=False)), (400 if errors else 200)
 
 
 @app.route("/abstract", methods=["GET", "POST"])
@@ -690,7 +874,7 @@ def submit_abstract():
         form = {k: (request.form.get(k) or "").strip() for k in
                 ["type", "title", "body", "contact_name", "contact_email"]}
         form["body"] = (request.form.get("body") or "").replace("\r\n", "\n").strip()
-        for k in ["consent", "auth_license", "auth_original"]:
+        for k in ["auth_license", "auth_original"]:
             form[k] = request.form.get(k) == "yes"
         names = request.form.getlist("author_name")
         affs = request.form.getlist("author_aff")
@@ -739,8 +923,6 @@ def submit_abstract():
             errors["auth_license"] = "請勾選同意摘要授權。"
         if not form["auth_original"]:
             errors["auth_original"] = "請勾選確認著作為原創。"
-        if not form["consent"]:
-            errors["consent"] = "請勾選同意個人資料使用。"
         captcha_error(errors, captcha_ok, too_fast)
 
         if not errors:
@@ -870,12 +1052,15 @@ def admin():
         return r
     rows = db().execute("SELECT * FROM registrations ORDER BY id DESC").fetchall()
     n_abs = db().execute("SELECT COUNT(*) FROM abstracts").fetchone()[0]
-    counts = {"total": len(rows), "fee": sum(r["fee"] for r in rows), "abstracts": n_abs,
+    counts = {"total": sum(r["kind"] != "dues" for r in rows), "all": len(rows),
+              "dues": sum(r["kind"] == "dues" for r in rows), "fee": sum(r["fee"] for r in rows), "abstracts": n_abs,
               "confirmed_fee": sum(r["fee"] for r in rows if r["pay_status"] == "confirmed"),
               **{k: sum(r["pay_status"] == k for r in rows) for k in PAY_STATUS}}
     only = request.args.get("status")
     if only in PAY_STATUS:
         rows = [r for r in rows if r["pay_status"] == only]
+    elif only == "dues":
+        rows = [r for r in rows if r["kind"] == "dues"]
     else:
         only = None
     return render_template("admin.html", rows=rows, labels=identity_labels(load_conf()), counts=counts, only=only)
@@ -904,7 +1089,7 @@ def admin_payment(rid):
         abort(400, "這筆報名的狀態或繳費資訊剛有變動，請回報名名單重新查看。")
     log.info("報名 %s %s，操作者：%s", rid, "確認繳費" if confirm else "取消確認", g.admin_user)
     only = request.form.get("status")
-    return redirect(url_for("admin", status=only if only in PAY_STATUS else None))
+    return redirect(url_for("admin", status=only if only in PAY_STATUS or only == "dues" else None))
 
 
 def parse_roster(data):
@@ -932,6 +1117,7 @@ def parse_roster(data):
         if not any(c.strip() for c in r):
             continue
         name, s = (r[i].strip() if i < len(r) else "" for i in (ni, si))
+        s = STATUS_ALIASES.get(s, s)
         if not name:
             errors.append(f"第 {line} 列沒有姓名。")
         elif s not in MEMBER_STATUSES:
@@ -995,19 +1181,26 @@ def admin_export():
     if (r := require_admin()):
         return r
     rows = db().execute("SELECT * FROM registrations ORDER BY id").fetchall()
-    labels = identity_labels(load_conf())
+    conf = load_conf()
+    labels = identity_labels(conf)
+    lodgings = [json.loads(x["lodging"] or "{}") for x in rows]
+    # 每晚一欄方便統計房數；設定檔改過日期時，舊資料的日期仍要列出
+    nights = list(dict.fromkeys([*lodging_conf(conf)["nights"], *(n for lo in lodgings for n in lo)]))
     return csv_response(
-        ["報名編號", "報名時間", "身分", "姓名", "電子郵件", "單位", "職稱", "手機", "收據抬頭", "午餐",
-         "會員狀態", "學生證正面檔名", "學生證反面檔名", "應繳金額", "明細", "報名狀態", "繳費時間", "末五碼",
+        ["報名編號", "項目", "報名時間", "身分", "姓名", "電子郵件", "單位", "職稱", "手機", "通訊地址", "收據抬頭", "午餐",
+         *(f"住宿 {n}" for n in nights), "代理出席會員",
+         "會員狀態", "學生證正面檔名", "學生證反面檔名", "入會申請書檔名", "代理出席委託書檔名", "應繳金額", "明細", "報名狀態", "繳費時間", "末五碼",
          "回報金額", "回報時間", "確認時間", "確認者"],
-        [[x["reg_no"], x["created_at"], labels.get(x["identity"], x["identity"]), x["name"], x["email"],
-          x["org"], x["job_title"], x["phone"], x["receipt_title"], x["meal"], x["member_status"],
-          x["student_orig"], x["student_back_orig"], x["fee"],
-          "、".join(f"{n} {v}" for n, v in fee_items(x)), PAY_STATUS[x["pay_status"]],
+        [[x["reg_no"], "只繳會費" if x["kind"] == "dues" else "報名年會", x["created_at"], labels.get(x["identity"], x["identity"]), x["name"], x["email"],
+          x["org"], x["job_title"], x["phone"], x["address"], x["receipt_title"], x["meal"],
+          *(lo.get(n, "") for n in nights), x["proxy_name"], x["member_status"],
+          x["student_orig"], x["student_back_orig"], x["application_orig"], x["proxy_orig"], x["fee"],
+          "、".join(f"{n} {v}" for n, v in fee_items(x)), pay_label(x),
           (x["paid_at"] or "").replace("T", " "),
           # 寫成 ="01234"，Excel 才不會吃掉開頭的 0（內容已限定為 5 位數字）
           Raw(f'="{x["pay_last5"]}"') if x["pay_last5"] else "",
-          x["pay_amount"], x["reported_at"], x["confirmed_at"], x["confirmed_by"]] for x in rows],
+          x["pay_amount"], x["reported_at"], x["confirmed_at"], x["confirmed_by"]]
+         for x, lo in zip(rows, lodgings)],
         "registrations")
 
 
@@ -1016,8 +1209,55 @@ def admin_abstracts():
     if (r := require_admin()):
         return r
     items = [abstract_view(x) for x in db().execute("SELECT * FROM abstracts ORDER BY id DESC")]
-    return render_template("admin_abstracts.html", items=items,
-                           published=sum(a["published"] for a in items))
+    mark_registered_authors(items)
+    return render_template("admin_abstracts.html", items=items, published=sum(a["published"] for a in items),
+                           can_mail=smtp_ready(), approved=sum(bool(a["approved_at"]) for a in items))
+
+
+def mark_registered_authors(items):
+    """標出已報名年會的作者（以姓名比對；只繳會費的不算）。"""
+    names = registered_names(db(), "conference")
+    for a in items:
+        a["registered"] = [p["name"] for p in a["authors_raw"] if name_key(p["name"]) in names]
+
+
+def notify_approved(aid):
+    """寄審查通過通知。先標記再寄，連按兩次也只會寄一封；寄送失敗就取消標記，可再重寄。"""
+    if not smtp_ready():
+        return
+    conn, now = db(), dt.datetime.now(TZ).isoformat(timespec="seconds")
+    with conn:
+        cur = conn.execute("""UPDATE abstracts SET approve_mailed_at=?
+                              WHERE id=? AND approved_at IS NOT NULL AND approve_mailed_at IS NULL""", (now, aid))
+    if not cur.rowcount:
+        return
+    conf = load_conf()
+    a = abstract_view(conn.execute("SELECT * FROM abstracts WHERE id=?", (aid,)).fetchone())
+    if not try_mail(a["contact_email"], f"【摘要審查通過】{conf['title']}（{a['abs_no']}）",
+                    approval_mail_body(conf, a), a["abs_no"]):
+        with conn:
+            conn.execute("UPDATE abstracts SET approve_mailed_at=NULL WHERE id=?", (aid,))
+
+
+@app.post("/admin/abstracts/<int:aid>/review")
+def admin_abstract_review(aid):
+    """action：approve 審查通過並寄通知信；resend 補寄通知信；cancel 取消通過。"""
+    if (r := require_admin()):
+        return r
+    check_csrf()
+    action = request.form.get("action")
+    if action not in ("approve", "resend", "cancel"):
+        abort(400, "無法處理這個操作。")
+    with db() as conn:
+        if action == "approve":
+            conn.execute("UPDATE abstracts SET approved_at=?, approved_by=? WHERE id=? AND approved_at IS NULL",
+                         (dt.datetime.now(TZ).isoformat(timespec="seconds"), g.admin_user, aid))
+        elif action == "cancel":
+            conn.execute("UPDATE abstracts SET approved_at=NULL, approved_by=NULL, approve_mailed_at=NULL WHERE id=?", (aid,))
+    if action != "cancel":
+        notify_approved(aid)
+    log.info("摘要 %s 審查 %s，操作者：%s", aid, action, g.admin_user)
+    return redirect(url_for("admin_abstracts") + f"#a{aid}")
 
 
 @app.post("/admin/abstracts/<int:aid>/publish")
@@ -1058,28 +1298,29 @@ def admin_abstracts_csv():
     if (r := require_admin()):
         return r
     rows = []
-    for x in db().execute("SELECT * FROM abstracts ORDER BY id"):
-        a = abstract_view(x)
+    items = [abstract_view(x) for x in db().execute("SELECT * FROM abstracts ORDER BY id")]
+    mark_registered_authors(items)
+    for a in items:
         rows.append([a["abs_no"], a["created_at"], a["type"], a["title"],
                      "、".join(f"{p['name']}{p['sup']}" + ("*" if p["attending"] else "") for p in a["authors"]),
                      "；".join(f"{i}. {t}" for i, t in enumerate(a["affiliations"], 1)),
                      "、".join(a["keywords"]), a["body"], a["contact_name"], a["contact_email"],
-                     "是" if a["authorized"] else "否", "是" if a["published"] else "否"])
+                     "是" if a["authorized"] else "否", "、".join(a["registered"]) or "無",
+                     "是" if a["approved_at"] else "否", "是" if a["published"] else "否"])
     return csv_response(["摘要編號", "繳交時間", "類型", "標題", "作者（*為參加年會）", "單位", "關鍵字", "摘要",
-                         "聯絡人", "聯絡信箱", "已勾選授權與原創聲明", "已公開"], rows, "abstracts")
+                         "聯絡人", "聯絡信箱", "已勾選授權與原創聲明", "已報名年會的作者", "審查通過", "已公開"], rows, "abstracts")
 
 
 @app.get("/admin/file/<int:rid>/<kind>")
 def admin_file(rid, kind):
     if (r := require_admin()):
         return r
-    sides = {"student": "學生證正面", "student_back": "學生證反面"}
-    if kind not in sides:
+    if f"{kind}_file" not in UPLOADS:
         abort(404)
     row = db().execute("SELECT * FROM registrations WHERE id=?", (rid,)).fetchone()
     if not row or not row[f"{kind}_file"]:
         abort(404)
     stored = UPLOAD_DIR / os.path.basename(row[f"{kind}_file"])
     ext = os.path.splitext(stored.name)[1]
-    download = f"{row['reg_no']}-{sides[kind]}{ext}"
+    download = f"{row['reg_no']}-{UPLOADS[f"{kind}_file"][0]}{ext}"
     return send_file(stored, as_attachment=True, download_name=download)

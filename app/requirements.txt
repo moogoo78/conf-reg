@@ -3,3 +3,4 @@ gunicorn==23.0.0
 PyYAML==6.0.3
 tzdata==2025.2
 captcha==0.7.1
+Markdown==3.7

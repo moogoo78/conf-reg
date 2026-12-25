@@ -14,11 +14,12 @@
   <div class="stats">
     <div class="card"><span class="note">已繳交</span><br><strong>{{ items|length }}</strong></div>
     <div class="card"><span class="note">已公開</span><br><strong>{{ published }}</strong></div>
+    <div class="card"><span class="note">審查通過</span><br><strong>{{ approved }}</strong></div>
   </div>
-  <p class="note">「公開」後摘要會出現在網站的摘要頁面，任何人都看得到；聯絡人信箱不會公開。</p>
+  <p class="note">「審查通過」會寄通知信給聯絡人，與「公開」分開操作。{% if not can_mail %}<span class="err">尚未設定寄信（SMTP），目前按「審查通過」不會寄出通知，設定後可再補寄。</span>{% endif %}<br>「作者報名」以姓名比對年會報名名單（不含只繳會費），姓名寫法不同時會比對不到。<br>「公開」後摘要會出現在網站的摘要頁面，任何人都看得到；聯絡人信箱不會公開。</p>
   <div class="table-box">
     <table>
-      <thead><tr><th>編號</th><th>時間</th><th>類型</th><th>標題</th><th>聯絡人</th><th>狀態</th></tr></thead>
+      <thead><tr><th>編號</th><th>時間</th><th>類型</th><th>標題</th><th>聯絡人</th><th>作者報名</th><th>公開狀態</th><th>摘要審查</th></tr></thead>
       <tbody>
       {% for a in items %}
       <tr id="a{{ a.id }}">
@@ -27,6 +28,7 @@
         <td>{{ a.type }}</td>
         <td class="wrap-cell"><a href="{{ url_for('admin_abstract_view', aid=a.id) }}">{{ a.title }}</a></td>
         <td>{{ a.contact_name }}<br><a href="mailto:{{ a.contact_email }}">{{ a.contact_email }}</a></td>
+        <td>{% if a.registered %}<span class="pill on">已報名</span><br>{{ a.registered | join('、') }}{% else %}<span class="pill wait">無作者報名</span>{% endif %}</td>
         <td>
           <form method="post" action="{{ url_for('admin_abstract_publish', aid=a.id) }}">
             <input type="hidden" name="csrf" value="{{ csrf_token }}">
@@ -35,9 +37,20 @@
             {% else %}<span class="pill">未公開</span> <button class="link-btn">公開</button>{% endif %}
           </form>
         </td>
+        <td>
+          <form method="post" action="{{ url_for('admin_abstract_review', aid=a.id) }}">
+            <input type="hidden" name="csrf" value="{{ csrf_token }}">
+            {% if a.approved_at %}
+            <span class="pill on">審查通過</span><br>
+            {% if a.approve_mailed_at %}<span class="note">通知信已寄出</span><br>
+            {% else %}<span class="err">通知信未寄出</span>{% if can_mail %} <button class="link-btn" name="action" value="resend">補寄</button>{% endif %}<br>{% endif %}
+            <button class="link-btn" name="action" value="cancel">取消通過</button>
+            {% else %}<button class="btn btn-sm" name="action" value="approve"{% if can_mail %} onclick="return confirm('審查通過，並寄通知信給聯絡人？')"{% endif %}>審查通過</button>{% endif %}
+          </form>
+        </td>
       </tr>
       {% else %}
-      <tr><td colspan="6" class="note">目前還沒有摘要。</td></tr>
+      <tr><td colspan="8" class="note">目前還沒有摘要。</td></tr>
       {% endfor %}
       </tbody>
     </table>

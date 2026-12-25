@@ -14,7 +14,7 @@
 <header class="site-header">
   <nav class="wrap" aria-label="主選單">
     <a class="brand" href="{{ url_for('index') }}">
-      <svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true" style="color: var(--accent)"><path d="M16 29V8"/><path d="M16 8c-6 0-9 4-9 9 5 0 9-3 9-9z"/><path d="M16 14c5 0 8 3 8 8-5 0-8-3-8-8z"/><path d="M16 8c0-3 2-5 4-5"/></svg>
+      {% if conf.logo %}<img src="{{ url_for('media', name=conf.logo) }}" width="44" height="44" alt="">{% endif %}
       <span class="serif">{{ conf.society }}</span>
     </a>
     {% block nav %}{% endblock %}
@@ -32,11 +32,16 @@
       {% if conf.contact_phone %}聯絡電話：<a href="tel:{{ conf.contact_phone }}">{{ conf.contact_phone }}</a><br>{% endif %}
       E-mail：<a href="mailto:{{ conf.contact_email }}">{{ conf.contact_email }}</a>
     </address>
+    <div class="orgs">
+      {% if conf.organizers %}<p><strong>主辦單位</strong><br>{{ conf.organizers | join('<br>' | safe) }}</p>{% endif %}
+      {% if conf.co_organizers %}<p><strong>協辦單位</strong><br>{{ conf.co_organizers | join('<br>' | safe) }}</p>{% endif %}
+    </div>
     <span class="foot-links">
       <a href="{{ url_for('abstracts') }}">摘要</a>
       {% if st.abstract_open %}<a href="{{ url_for('submit_abstract') }}">繳交摘要</a>{% endif %}
       <a href="{{ url_for('lookup') }}">查詢報名／回報繳費</a>
-      {% if st.registration_open %}<a href="{{ url_for('register') }}">報名 →</a>{% endif %}
+      {% if st.registration_open %}<a href="{{ url_for('dues') }}">只繳會費</a>
+      <a href="{{ url_for('register') }}">報名 →</a>{% endif %}
     </span>
   </div>
 </footer>

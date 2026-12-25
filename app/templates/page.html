@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block nav %}<a href="{{ url_for('index') }}#agenda" style="margin-left: auto; padding: 10px 0">← 回研討會議程</a>{% endblock %}
+{% block main %}
+<div class="wrap section last">
+  <article class="card prose page-doc">{{ content }}</article>
+</div>
+{% endblock %}
