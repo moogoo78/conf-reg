@@ -39,7 +39,7 @@
     <span class="foot-links">
       <a href="{{ url_for('abstracts') }}">摘要</a>
       {% if st.abstract_open %}<a href="{{ url_for('submit_abstract') }}">繳交摘要</a>{% endif %}
-      <a href="{{ url_for('lookup') }}">查詢報名／回報繳費</a>
+      <a href="{{ url_for('lookup') }}">報名/繳費查詢</a>
       {% if st.registration_open %}<a href="{{ url_for('dues') }}">只繳會費</a>
       <a href="{{ url_for('register') }}">報名 →</a>{% endif %}
     </span>

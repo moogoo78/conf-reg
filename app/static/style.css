@@ -121,6 +121,11 @@ legend { padding: 0 8px; font-weight: 700; font-size: 17px; }
 .time-row input { flex: 1 1 90px; min-width: 0; }
 .time-pick { display: flex; align-items: center; gap: 4px; }
 .time-pick select { font: inherit; font-size: 16px; padding: 12px 6px; border: 1px solid var(--control); border-radius: 6px; background: #FFFFFF; color: var(--ink); }
+.code-row { display: flex; gap: 8px; align-items: stretch; }
+.code-row[hidden] { display: none; }
+.code-row input { flex: 1 1 120px; min-width: 0; }
+.code-row .btn { flex: none; padding: 0 16px; font-size: 15px; }
+.code-row .btn[hidden] { display: none; }
 .dup { margin: 0; font-size: 15px; font-weight: 500; color: #7A5200; }
 .sub-block { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; padding: 16px; border: 1px solid var(--line); border-radius: 8px; background: #FAF9F5; }
 .name-field { grid-column: 1 / -1; }

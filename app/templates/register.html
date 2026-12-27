@@ -44,12 +44,27 @@
           {{ upload('application_file', '入會申請書', '.jpg,.jpeg,.png,.pdf,.doc,.docx') }}
         </div>
       </div>
-      {{ text('email', '電子郵件', type='email', required=true, auto='email') }}
+      <div class="field">
+        <label for="email">電子郵件 *</label>
+        <div class="code-row">
+          <input type="email" id="email" name="email" value="{{ form.email or '' }}" required autocomplete="email" maxlength="300"{% if errors.email %} aria-invalid="true" aria-describedby="err-email"{% endif %}>
+          {% if verify_email %}<button type="button" class="btn btn-outline" id="email-send" data-url="{{ url_for('email_code') }}"{% if email_ok %} hidden{% endif %}>寄送驗證碼</button>{% endif %}
+        </div>
+        {{ err('email') }}
+        {% if verify_email %}
+        <div class="code-row" id="email-code-row" hidden>
+          <input type="text" id="email-code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="信中的 6 位數字" aria-label="信箱驗證碼">
+          <button type="button" class="btn btn-outline" id="email-check">驗證</button>
+        </div>
+        <p class="note" id="email-status" role="status">{{ '✓ 信箱已驗證' if email_ok else '確認信與查詢碼會寄到這個信箱，請先完成驗證。' }}</p>
+        <noscript><p class="err">信箱驗證需要開啟 JavaScript。</p></noscript>
+        {% endif %}
+      </div>
       {% if dues %}
       {{ text('phone', '手機', type='tel', auto='tel') }}
       {{ text('org', '服務單位／學校', auto='organization', hint='如需更新請填寫。') }}
       {{ text('job_title', '職稱／年級', hint='如需更新請填寫。') }}
-      {{ text('address', '通訊地址', auto='street-address', hint='寄送收據與年度紀念品用。') }}
+      {{ text('address', '通訊地址', required=true, auto='street-address', hint='寄送收據與年度紀念品用。') }}
       {{ text('receipt_title', '收據抬頭') }}
       {% else %}
       {{ text('org', '服務單位／學校', required=true, auto='organization') }}
@@ -128,7 +143,7 @@
     <div class="row"><span>會員狀態</span><span id="s-member">{{ info.status if info else '—' }}</span></div>
     <div id="s-items">{% if form.identity in fees %}{% for n, v in fees[form.identity]['items'] %}<div class="row"><span>{{ n }}</span><span>{{ v | money }}</span></div>{% endfor %}{% endif %}</div>
     <div class="row total"><span style="color: var(--ink); font-weight: 500">應繳金額</span><strong class="serif" id="s-price">{{ fees[form.identity].price | money if form.identity in fees else '—' }}</strong></div>
-    <p class="note" style="font-size: 13px">送出後會顯示編號與繳費方式。</p>
+    <p class="note" style="font-size: 13px">送出後會顯示查詢碼與繳費方式。</p>
     {% if st.abstract_open and not dues %}<p class="note" style="font-size: 13px">要發表的話，摘要請另外<a href="{{ url_for('submit_abstract') }}">線上繳交</a>。</p>{% endif %}
   </aside>
 </div>
@@ -137,4 +152,5 @@
 {% block scripts %}
 <script src="{{ url_for('static', filename='form.js') }}"></script>
 <script src="{{ url_for('static', filename='register.js') }}"></script>
+{% if verify_email %}<script src="{{ url_for('static', filename='email.js') }}"></script>{% endif %}
 {% endblock %}

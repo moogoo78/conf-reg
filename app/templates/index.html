@@ -7,7 +7,7 @@
   <a href="{{ url_for('abstracts') }}">摘要</a>
   <a href="#fees">報名費用</a>
   <a href="#venue">交通</a>
-  <a href="{{ url_for('lookup') }}">查詢報名</a>
+  <a href="{{ url_for('lookup') }}">報名/繳費查詢</a>
 </div>
 {% if st.registration_open %}<a class="btn btn-sm" href="{{ url_for('register') }}">立即報名</a>{% endif %}
 {% endblock %}
@@ -29,7 +29,7 @@
       {% endif %}
       {% if st.abstract_open %}<a class="btn btn-outline" href="{{ url_for('submit_abstract') }}">繳交摘要</a>
       {% else %}<a class="btn btn-outline" href="{{ url_for('abstracts') }}">瀏覽摘要</a>{% endif %}
-      <a class="btn btn-outline" href="{{ url_for('lookup') }}">查詢報名／回報繳費</a>
+      <a class="btn btn-outline" href="{{ url_for('lookup') }}">報名/繳費查詢</a>
     </div>
     <div class="facts">
       <div><p class="k">摘要截止</p><p class="v">{{ conf.deadlines.abstract | deadline }}</p></div>

@@ -18,8 +18,13 @@ POSTS_PER_10MIN = int(os.environ.get("RATE_LIMIT_POSTS_PER_10MIN", "30"))
 SUCCESS_PER_HOUR = int(os.environ.get("RATE_LIMIT_SUCCESS_PER_HOUR", "30"))
 CAPTCHAS_PER_10MIN = 120
 MEMBER_LOOKUPS_PER_10MIN = 60   # 會員狀態查詢
-LOOKUP_FAILS_PER_10MIN = 20     # 查詢報名：編號與姓名不符的次數
-FORGOTS_PER_10MIN = 10          # 忘記報名編號：申請寄信的次數
+LOOKUP_FAILS_PER_10MIN = 20     # 報名/繳費查詢：查詢碼與姓名不符的次數
+FORGOTS_PER_10MIN = 10          # 補發查詢碼：申請寄信的次數
+EMAIL_CODES_PER_10MIN = 30      # Email 驗證碼：同一 IP 申請寄信的次數（學校常共用 IP）
+EMAIL_CODES_PER_ADDRESS = 5     # Email 驗證碼：同一信箱每小時最多寄幾封
+EMAIL_CODE_TTL = 15 * 60        # Email 驗證碼 15 分鐘內有效
+EMAIL_CODE_TRIES = 5            # 每組驗證碼最多可輸入幾次
+EMAIL_VERIFIED_TTL = 12 * 3600  # 驗證成功後，同一個瀏覽器 12 小時內不用再驗證
 ADMIN_FAILS_PER_10MIN = 10      # 管理頁：同一 IP 10 分鐘內最多登入失敗次數
 
 SCHEMA = """
@@ -34,6 +39,13 @@ CREATE TABLE IF NOT EXISTS hits (
   ts REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS hits_ip_kind_ts ON hits (ip, kind, ts);
+CREATE TABLE IF NOT EXISTS email_codes (
+  id TEXT PRIMARY KEY,          -- 瀏覽器與信箱的雜湊
+  answer_hash TEXT NOT NULL,
+  created REAL NOT NULL,
+  tries INTEGER NOT NULL DEFAULT 0,
+  verified_at REAL
+);
 """
 
 _image = ImageCaptcha(width=200, height=70)
@@ -69,6 +81,40 @@ def check_captcha(conn, secret_key, captcha_id, answer):
     answer = "".join(ch for ch in (answer or "") if not ch.isspace())
     answer = answer.translate(str.maketrans("０１２３４５６７８９", "0123456789"))  # 全形數字也接受
     return hmac.compare_digest(row[0], _hash(secret_key, captcha_id, answer))
+
+
+def _email_id(secret_key, browser, email):
+    return _hash(secret_key, browser, email.casefold())
+
+
+def new_email_code(conn, secret_key, browser, email):
+    """產生寄到信箱的 6 位數驗證碼；重新申請時，舊的那組作廢。"""
+    now, code, eid = time.time(), f"{secrets.randbelow(10 ** 6):06d}", _email_id(secret_key, browser, email)
+    with conn:
+        conn.execute("DELETE FROM email_codes WHERE COALESCE(verified_at, created) < ?", (now - EMAIL_VERIFIED_TTL,))
+        conn.execute("INSERT OR REPLACE INTO email_codes (id, answer_hash, created) VALUES (?,?,?)",
+                     (eid, _hash(secret_key, eid, code), now))
+    return code
+
+
+def check_email_code(conn, secret_key, browser, email, answer):
+    eid = _email_id(secret_key, browser, email)
+    with conn:
+        # 先記次數再比對，同時送出多次也不能超過上限
+        cur = conn.execute("UPDATE email_codes SET tries=tries+1 WHERE id=? AND tries<? AND created>=?",
+                           (eid, EMAIL_CODE_TRIES, time.time() - EMAIL_CODE_TTL))
+        if not cur.rowcount:
+            return False
+        row = conn.execute("SELECT answer_hash FROM email_codes WHERE id=?", (eid,)).fetchone()
+        if not hmac.compare_digest(row[0], _hash(secret_key, eid, answer)):
+            return False
+        conn.execute("UPDATE email_codes SET verified_at=? WHERE id=?", (time.time(), eid))
+    return True
+
+
+def email_verified(conn, secret_key, browser, email):
+    return bool(conn.execute("SELECT 1 FROM email_codes WHERE id=? AND verified_at>=?",
+                             (_email_id(secret_key, browser, email), time.time() - EMAIL_VERIFIED_TTL)).fetchone())
 
 
 def hit(conn, ip, kind):

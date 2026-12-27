@@ -4,11 +4,13 @@
 <div class="message">
   <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: var(--accent)"><circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-6.5"/></svg>
   <h1 class="serif">{{ '會費繳納資料已送出' if info.kind == 'dues' else '報名已送出' }}</h1>
-  <p class="body">您的{{ '' if info.kind == 'dues' else '報名' }}編號</p>
-  <p class="regno">{{ info.reg_no }}</p>
+  <p class="body">您的查詢碼</p>
+  <p class="regno">{{ info.code }}</p>
+  <p class="body">{{ '會費' if info.kind == 'dues' else '報名' }}編號：{{ info.reg_no }}</p>
   <p class="body">狀態：<span class="pill">{{ pay_label({'kind': info.kind, 'pay_status': 'registered'}) }}</span></p>
   <p class="body">
-    {% if info.mailed %}確認信已寄至 {{ info.email }}，內含編號與繳費方式。{% else %}請記下編號，並依下方說明完成繳費。{% endif %}
+    {% if info.mailed %}確認信已寄至 {{ info.email }}，內含填寫資料、查詢碼與繳費方式。{% else %}請記下查詢碼，並依下方說明完成繳費。{% endif %}
+    之後可用姓名與查詢碼，在「<a href="{{ url_for('lookup') }}">報名/繳費查詢</a>」{{ '回報繳費資訊' if info.kind == 'dues' else '查詢報名狀態、回報繳費資訊' }}。
   </p>
   <div class="payment"><strong>應繳金額：{{ info.fee | money }}</strong>{% include "_payment.html" %}</div>
   <div class="actions" style="justify-content: center">

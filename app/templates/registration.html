@@ -10,7 +10,8 @@
     <div class="card facts-list">
       <p class="status-line"><span class="pill{% if r.pay_status == 'confirmed' %} on{% elif r.pay_status == 'reported' %} wait{% endif %}">{{ pay_label(r) }}</span></p>
       <dl>
-        <dt>{{ '編號' if r.kind == 'dues' else '報名編號' }}</dt><dd>{{ r.reg_no }}</dd>
+        <dt>{{ '會費編號' if r.kind == 'dues' else '報名編號' }}</dt><dd>{{ r.reg_no }}</dd>
+        <dt>查詢碼</dt><dd>{{ r.lookup_code }}</dd>
         <dt>姓名</dt><dd>{{ r.name }}</dd>
         <dt>身分</dt><dd>{{ labels.get(r.identity, r.identity) }}</dd>
         {% if r.member_status %}<dt>會員狀態</dt><dd>{{ r.member_status }}</dd>{% endif %}
@@ -62,7 +63,7 @@
       </fieldset>
     </form>
     {% endif %}
-    <p class="note"><a href="{{ url_for('lookup') }}">查詢另一筆報名</a></p>
+    <p class="note"><a href="{{ url_for('lookup') }}">查詢另一筆</a></p>
   </div>
 </div>
 {% endblock %}

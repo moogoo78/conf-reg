@@ -7,6 +7,7 @@
     <h1 class="serif" style="font-size: 30px">報名名單</h1>
     <a class="btn btn-sm" href="{{ url_for('admin_export') }}">下載 CSV（Excel 可開）</a>
   </div>
+  {% if not can_mail %}<p class="err">尚未設定寄信（SMTP）：報名表不會驗證信箱，也不會寄出確認信與查詢碼。</p>{% endif %}
   <div class="stats">
     <div class="card"><span class="note">報名人數</span><br><strong>{{ counts.total }}</strong></div>
     <div class="card"><span class="note">只繳會費</span><br><strong>{{ counts.dues }}</strong></div>
@@ -23,11 +24,11 @@
   </nav>
   <div class="table-box">
     <table>
-      <thead><tr><th>編號</th><th>姓名</th><th>報名狀態</th><th>應繳</th><th>繳費回報</th><th>身分</th><th>會員狀態</th><th>單位</th><th>Email</th><th>午餐</th><th>住宿</th><th>通訊地址</th><th>代理出席</th><th>上傳檔案</th><th>報名時間</th></tr></thead>
+      <thead><tr><th>編號／查詢碼</th><th>姓名</th><th>報名狀態</th><th>應繳</th><th>繳費回報</th><th>身分</th><th>會員狀態</th><th>單位</th><th>Email</th><th>午餐</th><th>住宿</th><th>通訊地址</th><th>代理出席</th><th>上傳檔案</th><th>報名時間</th></tr></thead>
       <tbody>
       {% for r in rows %}
       <tr>
-        <td>{{ r.reg_no }}{% if r.kind == 'dues' %}<br><span class="pill">只繳會費</span>{% endif %}</td>
+        <td>{{ r.reg_no }}<br><span class="note">{{ r.lookup_code }}</span>{% if r.kind == 'dues' %}<br><span class="pill">只繳會費</span>{% endif %}</td>
         <td>{{ r.name }}</td>
         <td>
           <span class="pill{% if r.pay_status == 'confirmed' %} on{% elif r.pay_status == 'reported' %} wait{% endif %}">{{ pay_label(r) }}</span>
