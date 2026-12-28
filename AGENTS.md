@@ -37,7 +37,7 @@ Flask + SQLite + Jinja2，前端是原生 JS 與 CSS，沒有前端建置步驟�
 - **gunicorn 有 2 個 worker**：跨請求的狀態要存在 SQLite 或 session，不能放在全域變數。`next_no()` 要在寫入交易內呼叫，編號才不會重複。
 - **所有 POST 表單**都要呼叫 `check_csrf()`；管理頁路由都要經過 `require_admin()`。
 - **程式與 `conference/` 的生效時間不同**：程式包在映像檔裡，要重新 build；`conference/` 是掛載的，存檔（或在伺服器 `git pull`）立即生效。兩者的格式要一起改時，部署中間會有短暫不相容。
-- **已知問題**：第一次啟動、還沒有資料庫時，兩個 worker 可能同時初始化，log 出現 `database is locked`（在 `init_storage()` 的 `PRAGMA journal_mode=WAL`）。容器會自動重啟並恢復，偶爾發生，尚未修正。
+- **啟動初始化**：`init_storage()` 以 `data/.init.lock` 檔案鎖讓各 worker 輪流執行，避免 `database is locked`；啟動時要改資料庫的程式都放在這個鎖裡面。
 
 ## 開發與檢查
 

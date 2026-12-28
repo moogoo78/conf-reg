@@ -1,6 +1,7 @@
 """研討會報名網站。每屆的內容都在 conference/conference.yaml。"""
 import csv
 import datetime as dt
+import fcntl
 import hmac
 import io
 import json
@@ -277,7 +278,11 @@ def init_storage():
         conn.executescript(antispam.SCHEMA)
 
 
-init_storage()
+# 多個 gunicorn worker 會同時啟動，用檔案鎖輪流初始化，避免 database is locked
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+with open(DATA_DIR / ".init.lock", "w") as _lock:
+    fcntl.flock(_lock, fcntl.LOCK_EX)
+    init_storage()
 
 
 # ---------- CSRF ----------
