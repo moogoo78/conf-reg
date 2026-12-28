@@ -103,7 +103,7 @@
     {% if dues %}
     <fieldset>
       <legend>3　代理出席委託</legend>
-      {{ text('proxy_name', '指定出席會員代理', required=true, placeholder='會員姓名', hint='請自行聯絡確認該位會員會出席本次年會。') }}
+      {{ text('proxy_name', '指定出席會員代理', placeholder='會員姓名', hint='請自行聯絡確認該位會員會出席本次年會。暫無代理人選可留空，由學會代為找尋。') }}
       <p class="note">請上傳填妥並簽章的授權代理書（JPG／PNG／PDF，10 MB 以內）。<a href="{{ conf.proxy_form_url }}" target="_blank" rel="noopener">下載空白代理出席委託書</a></p>
       {{ upload('proxy_file', '上傳授權代理書') }}
     </fieldset>

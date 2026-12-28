@@ -851,7 +851,7 @@ def registration_form(kind):
         form["lodging"] = [(request.form.get(f"lodging_{i}") or "").strip() for i in range(len(lodging["nights"]))]
 
         required = [("name", "姓名"), ("email", "電子郵件")]
-        required += [("address", "通訊地址"), ("proxy_name", "代理出席的會員姓名")] if is_dues else [("org", "服務單位／學校")]
+        required += [("address", "通訊地址")] if is_dues else [("org", "服務單位／學校")]
         for k, label in required:
             if not form[k]:
                 errors[k] = f"請填寫{label}。"
