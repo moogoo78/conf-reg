@@ -1,5 +1,5 @@
 # island 專用：不對外開埠，加入 tbia-specimen-annotation 的 Docker 網路，
-# 讓那邊的 Caddy 以 conf.naturedb.org -> confreg:8000 轉過來。
+# 讓那邊的 Caddy 以 tsps.naturedb.org -> confreg:8000 轉過來。
 # 站台設定：/etc/caddy/sites/conf-reg.caddy
 # 啟動：docker compose -f docker-compose.yml -f compose.island.yml up --build -d
 services:

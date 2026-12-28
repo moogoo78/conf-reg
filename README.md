@@ -76,14 +76,14 @@ docker compose up --build -d
 - **摘要集**：管理頁的「列印全部／列印已公開」會開出 A4 版面（上下 2.54 cm、左右 3.18 cm，標題 16 pt 粗體、其餘 12 pt，標楷體與 Times New Roman，每篇一頁；列印的電腦要裝有標楷體），用瀏覽器「列印 → 另存為 PDF」即可。
 - **修改**：送出後不能自行修改，請投稿者來信，由主辦單位處理。
 
-## 目前部署：island（conf.naturedb.org）
+## 目前部署：island（tsps.naturedb.org）
 
 island 上已經有 tbia-specimen-annotation 的 Caddy 佔用 80/443，所以不使用本專案的 Caddy，而是接到它那邊：
 
 - 程式在 `~/conf-reg`，以 `docker compose -f docker-compose.yml -f compose.island.yml up --build -d` 啟動。`compose.island.yml` 讓容器加入 `tbia-specimen-annotation_default` 網路（別名 `confreg`），不對外開埠。
 - 站台設定在 `/etc/caddy/sites/conf-reg.caddy`，倉庫裡的副本是 `deploy/island/conf-reg.caddy`。修改後執行：
   `docker exec tbia-specimen-annotation-web-1 caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile`
-- `.env`：`COOKIE_SECURE=true`、`TRUSTED_PROXIES=1`、`DOMAIN=conf.naturedb.org`。
+- `.env`：`COOKIE_SECURE=true`、`TRUSTED_PROXIES=1`、`DOMAIN=tsps.naturedb.org`。
 - Cloudflare 橘色或灰色雲朵都可以。橘色時，Caddy 以 `CF-Connecting-IP` 當訪客 IP（只採信來自 Cloudflare 網段的連線，網段列在站台設定裡）。
 - 更新：本機 push 後，在伺服器 `git pull`；改到程式時再執行上面的啟動指令。只改 `conference.yaml` 不用重啟。舊資料庫缺少的欄位會在啟動時自動補上。
 

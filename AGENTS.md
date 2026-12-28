@@ -5,7 +5,7 @@
 ## 專案概況
 
 台灣植物分類學會 2027 年會的報名網站：報名、只繳會費、繳交摘要、管理頁。
-Flask + SQLite + Jinja2，前端是原生 JS 與 CSS，沒有前端建置步驟。正式網址是 conf.naturedb.org。
+Flask + SQLite + Jinja2，前端是原生 JS 與 CSS，沒有前端建置步驟。正式網址是 tsps.naturedb.org。
 
 ## 規則
 

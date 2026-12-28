@@ -1,6 +1,6 @@
 # conf-reg 研討會報名網站 (~/conf-reg, compose.island.yml)。
 # 憑證：Caddy 自動申請（Let's Encrypt）；Cloudflare 橘色或灰色雲朵都可用。
-conf.naturedb.org {
+tsps.naturedb.org {
 	encode gzip
 	request_body {
 		max_size 45MB
