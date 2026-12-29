@@ -31,13 +31,14 @@
       {% if conf.contact_address %}通訊地址：{{ conf.contact_address }}<br>{% endif %}
       {% if conf.contact_phone %}聯絡電話：<a href="tel:{{ conf.contact_phone }}">{{ conf.contact_phone }}</a><br>{% endif %}
       E-mail：<a href="mailto:{{ conf.contact_email }}">{{ conf.contact_email }}</a>
+      {% if conf.society_url %}<br>學會網站：<a href="{{ conf.society_url }}" target="_blank" rel="noopener">{{ conf.society_url }}</a>{% endif %}
     </address>
     <div class="orgs">
       {% if conf.organizers %}<p><strong>主辦單位</strong><br>{{ conf.organizers | join('<br>' | safe) }}</p>{% endif %}
       {% if conf.co_organizers %}<p><strong>協辦單位</strong><br>{{ conf.co_organizers | join('<br>' | safe) }}</p>{% endif %}
     </div>
     <span class="foot-links">
-      <a href="{{ url_for('abstracts') }}">摘要</a>
+      {% if has_abstracts %}<a href="{{ url_for('abstracts') }}">摘要</a>{% endif %}
       {% if st.abstract_open %}<a href="{{ url_for('submit_abstract') }}">繳交摘要</a>{% endif %}
       <a href="{{ url_for('lookup') }}">報名/繳費查詢</a>
       {% if st.registration_open %}<a href="{{ url_for('dues') }}">只繳會費</a>

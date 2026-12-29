@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}修改摘要{% endblock %}
+{% block nav %}<a href="{{ url_for('index') }}#abstract" style="margin-left: auto; padding: 10px 0">← 回研討會首頁</a>{% endblock %}
+{% block main %}
+<div class="wrap form-page narrow">
+  <div class="stack">
+    <div>
+      <h1 class="serif">修改摘要</h1>
+      <p class="note">輸入摘要編號與摘要查詢碼，即可修改已送出的摘要。可自由修改至 {{ conf.deadlines.abstract | deadline }}，截止後不接受內容更正。</p>
+    </div>
+    {% if error %}<div class="err-box" role="alert">{{ error }}</div>{% endif %}
+    <form method="post" novalidate class="js-form">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <fieldset>
+        <legend>查詢摘要</legend>
+        <label class="field">摘要編號 *
+          <input type="text" name="abs_no" value="{{ form.abs_no or '' }}" placeholder="例如 {{ conf.reg_prefix }}-P01" maxlength="50" autocomplete="off" required>
+        </label>
+        <label class="field">摘要查詢碼 *
+          <input type="text" name="code" value="{{ form.code or '' }}" placeholder="例如 AB2C-D3EF" maxlength="50" autocomplete="off" required>
+          <span class="note">摘要編號與摘要查詢碼都寫在投稿確認信裡。</span>
+        </label>
+        <div><button type="submit" class="btn">查詢</button></div>
+      </fieldset>
+    </form>
+    <p class="note">忘記查詢碼的話，請來信 <a href="mailto:{{ conf.contact_email }}">{{ conf.contact_email }}</a>。</p>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='form.js') }}"></script>{% endblock %}

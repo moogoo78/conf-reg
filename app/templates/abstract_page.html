@@ -12,9 +12,30 @@
   <div class="card admin-meta">
     <span>聯絡人：{{ a.contact_name }}　<a href="mailto:{{ a.contact_email }}">{{ a.contact_email }}</a></span>
     <span>繳交時間：{{ a.created_at[:16].replace('T', ' ') }}</span>
+    {% if a.updated_at %}<span>最後修改：{{ a.updated_at[:16].replace('T', ' ') }}</span>{% endif %}
+    <span>摘要查詢碼：{{ a.lookup_code }}</span>
     <span>{{ '已公開' if a.published else '未公開' }}</span>
+    {% if a.changed %}<span class="pill wait">審查通過後有修改</span>{% endif %}
   </div>
   {% endif %}
   <div class="paper">{{ abstract_doc(a) }}</div>
+  {% if admin %}
+  <form method="post" action="{{ url_for('admin_abstract_revision', aid=a.id) }}" class="card revision js-form" id="revision">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <h3 class="notes-h">寄送修改意見</h3>
+    <p class="note">會連同摘要編號、摘要查詢碼與修改網址，寄到聯絡人的信箱 {{ a.contact_email }}。</p>
+    {% if a.revision_sent_at %}<p class="note">上次寄出：{{ a.revision_sent_at[:16].replace('T', ' ') }}</p>
+    <p class="fixed">{{ a.revision_note }}</p>{% endif %}
+    {% if not st.abstract_open %}<p class="err">摘要修改已截止，投稿者收到意見後無法自行上網修改。</p>{% endif %}
+    {% if note_error %}<p class="err" role="alert">{{ note_error }}</p>{% endif %}
+    {% if can_mail %}
+    <label class="field">修改意見 *
+      <textarea name="note" rows="8" maxlength="5000" required>{{ note or '' }}</textarea>
+    </label>
+    <div><button type="submit" class="btn">寄送修改意見</button></div>
+    {% elif not note_error %}<p class="err">尚未設定寄信（SMTP），設定後才能寄送。</p>{% endif %}
+  </form>
+  {% endif %}
 </div>
 {% endblock %}
+{% block scripts %}{% if admin %}<script src="{{ url_for('static', filename='form.js') }}"></script>{% endif %}{% endblock %}

@@ -7,6 +7,18 @@
     <h1 class="serif page-h">摘要</h1>
     <p class="note">{{ conf.title }} · {{ conf.date_text }}</p>
   </div>
+  {% if total %}
+  <form method="get" class="search" role="search">
+    <input type="search" name="q" value="{{ q }}" maxlength="200" placeholder="搜尋作者、標題、摘要或關鍵字" aria-label="搜尋摘要">
+    {% if only %}<input type="hidden" name="type" value="{{ only }}">{% endif %}
+    <button type="submit" class="btn">搜尋</button>
+  </form>
+  <nav class="tabs" aria-label="依摘要類型篩選">
+    <a href="{{ url_for('abstracts', q=q or none) }}"{% if not only %} aria-current="page"{% endif %}>全部（{{ found }}）</a>
+    {% for t, n in counts.items() %}<a href="{{ url_for('abstracts', q=q or none, type=t) }}"{% if only == t %} aria-current="page"{% endif %}>{{ t }}（{{ n }}）</a>
+    {% endfor %}
+  </nav>
+  {% endif %}
   {% for type, items in groups.items() %}
   <section class="abs-group">
     <h2 class="serif">{{ type }}</h2>
@@ -22,7 +34,11 @@
     </ul>
   </section>
   {% else %}
+  {% if total %}
+  <div class="card"><p class="body">沒有符合的摘要。<a href="{{ url_for('abstracts') }}">清除搜尋條件</a></p></div>
+  {% else %}
   <div class="card"><p class="body">摘要審查完成後會公布在這裡。{% if st.abstract_open %}<a href="{{ url_for('submit_abstract') }}">繳交摘要</a>截止日為 {{ conf.deadlines.abstract | date }}。{% endif %}</p></div>
+  {% endif %}
   {% endfor %}
 </div>
 {% endblock %}

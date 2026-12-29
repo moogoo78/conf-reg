@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}繳交摘要{% endblock %}
+{% block title %}{{ '修改摘要' if editing else '繳交摘要' }}{% endblock %}
 {% block nav %}<a href="{{ url_for('index') }}" style="margin-left: auto; padding: 10px 0">← 回研討會首頁</a>{% endblock %}
 
 {% macro err(name) %}{% if errors[name] %}<p class="err" id="err-{{ name }}">{{ errors[name] }}</p>{% endif %}{% endmacro %}
@@ -11,15 +11,18 @@
         data-limit-zh="{{ ac.limit_zh }}" data-limit-en="{{ ac.limit_en }}" data-max-authors="{{ ac.max_authors }}">
     <input type="hidden" name="csrf" value="{{ csrf_token }}">
     <div>
-      <h1 class="serif">繳交摘要</h1>
-      <p class="note" style="font-size: 16px">{{ conf.title }} · 截止 {{ conf.deadlines.abstract | deadline }}</p>
-      <p class="note">直接在下方填寫，不需上傳檔案。繳交摘要與報名年會分開進行；要參加年會請另外<a href="{{ url_for('register') }}">報名</a>。</p>
+      <h1 class="serif">{{ '修改摘要' if editing else '繳交摘要' }}</h1>
+      <p class="note" style="font-size: 18px">{{ conf.title }} · 截止 {{ conf.deadlines.abstract | deadline }}</p>
+      {% if editing %}<p class="note">摘要編號 {{ editing }}。重新送出後會直接取代原本的內容，不保留舊版本；摘要類型與聯絡人不能修改。</p>
+      {% else %}<p class="note">直接在下方填寫，不需上傳檔案。繳交摘要與報名年會分開進行；要參加年會請另外<a href="{{ url_for('register') }}">報名</a>。</p>
+      <p class="note">已經繳交過、想修改內容？請到<a href="{{ url_for('abstract_lookup') }}">修改摘要</a>。</p>{% endif %}
     </div>
 
     {% if errors %}<div class="err-box" role="alert">有 {{ errors|length }} 個欄位需要修正，請查看下方紅字。</div>{% endif %}
 
     <fieldset>
       <legend>1　摘要類型</legend>
+      {% if editing %}<p class="fixed">{{ form.type }}</p>{% else %}
       <div class="choices">
         {% for t in ac.types %}
         <label class="choice">
@@ -28,6 +31,7 @@
         </label>
         {% endfor %}
       </div>
+      {% endif %}
       {{ err('type') }}
     </fieldset>
 
@@ -41,7 +45,7 @@
 
     <fieldset>
       <legend>3　作者與單位</legend>
-      <p class="note">依作者順序填寫。同一位作者有多個單位時，以分號「；」分隔。勾選「參加年會」的作者，在摘要中會於姓名下方加底線。</p>
+      <p class="note">依作者順序填寫。同一位作者有多個單位時，以分號「；」分隔。勾選「報告人」的作者，在摘要中會於姓名下方加底線。</p>
       <div id="authors" class="authors">
         {% for a in author_rows %}
         <div class="author-row">
@@ -52,7 +56,7 @@
           <label class="field">單位與系所
             <input type="text" name="author_aff" value="{{ a.affiliation }}" maxlength="300" autocomplete="off">
           </label>
-          <label class="attend"><input type="checkbox" name="author_attend" value="{{ loop.index0 }}"{% if a.attending %} checked{% endif %}> 參加年會</label>
+          <label class="attend"><input type="checkbox" name="author_attend" value="{{ loop.index0 }}"{% if a.attending %} checked{% endif %}> 報告人</label>
           <button type="button" class="link-btn remove-author" hidden aria-label="移除第 {{ loop.index }} 位作者">移除</button>
         </div>
         {% endfor %}
@@ -79,20 +83,27 @@
       </div>
     </fieldset>
 
-    <fieldset class="fields">
+    <fieldset>
       <legend>5　聯絡人</legend>
+      {% if editing %}
+      <p class="fixed">{{ form.contact_name }}　{{ form.contact_email }}</p>
+      <p class="note">此聯絡人資訊不會公開顯示，也不能修改。修改確認信將寄送至這個信箱。</p>
+      {% else %}
+      <p class="note">此聯絡人資訊不會公開顯示，摘要送出後無法修改。投稿確認信及摘要查詢碼（修改摘要用）將寄送至聯絡人的電子郵件信箱。</p>
+      <div class="contact-row name-first">
       <label class="field">姓名 *
         <input type="text" name="contact_name" value="{{ form.contact_name or '' }}" maxlength="100" autocomplete="name" required{{ inv('contact_name') }}>
         {{ err('contact_name') }}
       </label>
-      <label class="field">電子郵件 *
+      <label class="field"><span>電子郵件 * <span class="note">請填寫常用信箱，行前通知與活動資訊將寄送至此信箱。</span></span>
         <input type="email" name="contact_email" value="{{ form.contact_email or '' }}" maxlength="200" autocomplete="email" required{{ inv('contact_email') }}>
         {{ err('contact_email') }}
       </label>
-      <p class="note" style="grid-column: 1 / -1">收件通知與審查結果會寄到這個信箱，不會公開。</p>
+      </div>
+      {% endif %}
     </fieldset>
 
-    {% include "_captcha.html" %}
+    {% if not editing %}{% include "_captcha.html" %}{% endif %}
 
     <fieldset>
       <legend>6　摘要授權</legend>
@@ -106,12 +117,12 @@
       </div>
     </fieldset>
 
-    <div><button type="submit" class="btn" style="padding: 14px 36px; font-size: 17px">送出摘要</button></div>
+    <div><button type="submit" class="btn" style="padding: 14px 36px; font-size: 19px">{{ '送出修改' if editing else '送出摘要' }}</button></div>
   </form>
 
   <aside class="summary preview-box" aria-label="摘要預覽">
     <h2 class="serif">預覽</h2>
-    <p class="note" style="font-size: 13px">依摘要格式排版，送出前請確認。</p>
+    <p class="note" style="font-size: 15px">依摘要格式排版，送出前請確認。</p>
     <div id="preview" class="preview">
       <p class="note">填寫標題、作者與內容後，這裡會顯示排版結果。</p>
     </div>

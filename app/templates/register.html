@@ -23,7 +23,7 @@
     <input type="hidden" name="csrf" value="{{ csrf_token }}">
     <div>
       <h1 class="serif">{{ '只繳會費' if dues else '線上報名' }}</h1>
-      <p class="note" style="font-size: 16px">{{ conf.title }} · 截止 {{ conf.deadlines.registration | deadline }}</p>
+      <p class="note" style="font-size: 18px">{{ conf.title }} · 截止 {{ conf.deadlines.registration | deadline }}</p>
       {% if dues %}<p class="note">不參加本次年會、只繳納會費者請填寫本表。要參加年會請改填<a href="{{ url_for('register') }}">線上報名</a>。</p>{% endif %}
     </div>
 
@@ -44,8 +44,9 @@
           {{ upload('application_file', '入會申請書', '.jpg,.jpeg,.png,.pdf,.doc,.docx') }}
         </div>
       </div>
-      <div class="field">
-        <label for="email">電子郵件 *</label>
+      {% if dues %}<div class="contact-row">{% endif %}
+      <div class="field email-field">
+        <label for="email">電子郵件 * <span class="note">請填寫常用信箱，行前通知與活動資訊將寄送至此信箱。</span></label>
         <div class="code-row">
           <input type="email" id="email" name="email" value="{{ form.email or '' }}" required autocomplete="email" maxlength="300"{% if errors.email %} aria-invalid="true" aria-describedby="err-email"{% endif %}>
           {% if verify_email %}<button type="button" class="btn btn-outline" id="email-send" data-url="{{ url_for('email_code') }}"{% if email_ok %} hidden{% endif %}>寄送驗證碼</button>{% endif %}
@@ -61,7 +62,8 @@
         {% endif %}
       </div>
       {% if dues %}
-      {{ text('phone', '手機', type='tel', auto='tel') }}
+      {{ text('phone', '手機', type='tel', required=true, auto='tel', hint='若無手機可改填聯絡用市話。') }}
+      </div>
       {{ text('org', '服務單位／學校', auto='organization', hint='如需更新請填寫。') }}
       {{ text('job_title', '職稱／年級', hint='如需更新請填寫。') }}
       {{ text('address', '通訊地址', required=true, auto='street-address', hint='寄送收據與年度紀念品用。') }}
@@ -69,7 +71,7 @@
       {% else %}
       {{ text('org', '服務單位／學校', required=true, auto='organization') }}
       {{ text('job_title', '職稱／年級') }}
-      {{ text('phone', '手機', type='tel', auto='tel') }}
+      {{ text('phone', '手機', type='tel', required=true, auto='tel', hint='若無手機可改填聯絡用市話。') }}
       {{ text('receipt_title', '收據抬頭') }}
       <div class="field">午餐
         <div class="radios">
@@ -112,7 +114,7 @@
     {% if lodging.nights %}
     <fieldset>
       <legend>3　住宿需求</legend>
-      <p class="note">{{ lodging.note }}</p>
+      <p class="note">{{ lodging.note | bold }}</p>
       {% for night in lodging.nights %}
       {% set i = loop.index0 %}
       <div class="field" role="radiogroup" aria-label="{{ night }} 住宿需求">{{ night }}
@@ -134,7 +136,7 @@
       <label class="consent"><input type="checkbox" name="consent" value="yes"{% if form.consent %} checked{% endif %}> 我同意主辦單位為{{ '會務' if dues else '會議' }}行政之目的蒐集與使用上述個人資料。</label>
       {{ err('consent') }}
     </div>
-    <div><button type="submit" class="btn" style="padding: 14px 36px; font-size: 17px">{{ '送出' if dues else '送出報名' }}</button></div>
+    <div><button type="submit" class="btn" style="padding: 14px 36px; font-size: 19px">{{ '送出' if dues else '送出報名' }}</button></div>
   </form>
 
   <aside class="summary" aria-live="polite">
@@ -143,8 +145,8 @@
     <div class="row"><span>會員狀態</span><span id="s-member">{{ info.status if info else '—' }}</span></div>
     <div id="s-items">{% if form.identity in fees %}{% for n, v in fees[form.identity]['items'] %}<div class="row"><span>{{ n }}</span><span>{{ v | money }}</span></div>{% endfor %}{% endif %}</div>
     <div class="row total"><span style="color: var(--ink); font-weight: 500">應繳金額</span><strong class="serif" id="s-price">{{ fees[form.identity].price | money if form.identity in fees else '—' }}</strong></div>
-    <p class="note" style="font-size: 13px">送出後會顯示查詢碼與繳費方式。</p>
-    {% if st.abstract_open and not dues %}<p class="note" style="font-size: 13px">要發表的話，摘要請另外<a href="{{ url_for('submit_abstract') }}">線上繳交</a>。</p>{% endif %}
+    <p class="note" style="font-size: 15px">送出後會顯示查詢碼與繳費方式。</p>
+    {% if st.abstract_open and not dues %}<p class="note" style="font-size: 15px">要發表的話，摘要請另外<a href="{{ url_for('submit_abstract') }}">線上繳交</a>。</p>{% endif %}
   </aside>
 </div>
 {% endblock %}

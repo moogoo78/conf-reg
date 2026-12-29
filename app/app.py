@@ -22,7 +22,7 @@ import yaml
 import antispam
 from flask import (Flask, Response, abort, g, redirect, render_template,
                    request, send_file, send_from_directory, session, url_for)
-from markupsafe import Markup
+from markupsafe import Markup, escape
 from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.middleware.proxy_fix import ProxyFix
 
@@ -128,6 +128,12 @@ def money(n):
     return f"NT$ {n:,}"
 
 
+def bold(text):
+    """設定檔文字中的 **粗體** 轉成 <strong>，其餘照常跳脫。"""
+    return Markup(re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", str(escape(text))))
+
+
+app.jinja_env.filters["bold"] = bold
 app.jinja_env.filters["date"] = fmt_date
 app.jinja_env.filters["deadline"] = fmt_deadline
 app.jinja_env.filters["money"] = money
@@ -136,7 +142,9 @@ app.jinja_env.filters["money"] = money
 @app.context_processor
 def inject():
     conf = load_conf()
-    return {"conf": conf, "st": status(conf), "csrf_token": csrf_token()}
+    # 還沒有任何公開的摘要時，選單與頁尾不顯示「摘要」連結
+    has_abstracts = db().execute("SELECT 1 FROM abstracts WHERE published=1 LIMIT 1").fetchone() is not None
+    return {"conf": conf, "st": status(conf), "csrf_token": csrf_token(), "has_abstracts": has_abstracts}
 
 
 # ---------- 資料庫 ----------
@@ -220,6 +228,11 @@ NEW_COLUMNS = {
         "approved_at": "TEXT",
         "approved_by": "TEXT",
         "approve_mailed_at": "TEXT",
+        "lookup_code": "TEXT",          # 摘要查詢碼：與摘要編號一起用來修改摘要
+        "updated_at": "TEXT",           # 投稿者最後一次修改的時間
+        "revision_note": "TEXT",        # 最近一次寄給聯絡人的修改意見
+        "revision_sent_at": "TEXT",
+        "revision_by": "TEXT",
     },
 }
 
@@ -243,6 +256,12 @@ CODE_CHARS = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"     # 去掉容易混淆的 0、O
 
 def new_lookup_code():
     return "-".join("".join(secrets.choice(CODE_CHARS) for _ in range(4)) for _ in range(2))
+
+
+def clean_code(text):
+    """整理使用者輸入的查詢碼：空白、連字號、大小寫與全形都不影響。"""
+    code = re.sub(r"[^0-9A-Z]", "", unicodedata.normalize("NFKC", text).upper())
+    return f"{code[:4]}-{code[4:]}"
 
 
 def next_no(conn, table, col, prefix, width):
@@ -272,9 +291,10 @@ def init_storage():
         conn.execute("UPDATE members SET status='名譽會員' WHERE status='榮譽'")
         conn.execute("UPDATE registrations SET member_status='名譽會員' WHERE member_status='榮譽'")
         # 舊資料補上查詢碼
-        for (rid,) in conn.execute("SELECT id FROM registrations WHERE lookup_code IS NULL").fetchall():
-            conn.execute("UPDATE registrations SET lookup_code=? WHERE id=? AND lookup_code IS NULL", (new_lookup_code(), rid))
-        conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS registrations_lookup_code ON registrations (lookup_code)")
+        for table in ("registrations", "abstracts"):
+            for (rid,) in conn.execute(f"SELECT id FROM {table} WHERE lookup_code IS NULL").fetchall():
+                conn.execute(f"UPDATE {table} SET lookup_code=? WHERE id=? AND lookup_code IS NULL", (new_lookup_code(), rid))
+            conn.execute(f"CREATE UNIQUE INDEX IF NOT EXISTS {table}_lookup_code ON {table} (lookup_code)")
         conn.executescript(antispam.SCHEMA)
 
 
@@ -394,23 +414,59 @@ def confirmation_body(conf, r, ident_label, lookup_url):
     ])
 
 
-def abstract_mail_body(conf, a):
-    authors = "、".join(x["name"] + ("（參加年會）" if x["attending"] else "") for x in a["authors_raw"])
+def abstract_mail_body(conf, a, edited=False):
+    authors = "、".join(x["name"] + ("（報告人）" if x["attending"] else "") for x in a["authors_raw"])
     lines = [
         f"{a['contact_name']} 您好：",
         "",
-        f"已收到您為「{conf['title']}」繳交的摘要。",
+        f"您為「{conf['title']}」繳交的摘要已更新。" if edited else f"已收到您為「{conf['title']}」繳交的摘要。",
+        "",
         f"摘要編號：{a['abs_no']}",
+        f"摘要查詢碼：{a['lookup_code']}",
+        "",
+        "【摘要內容】",
         f"類型：{a['type']}",
         f"標題：{a['title']}",
         f"作者：{authors}",
+        "單位：" + "；".join(a["affiliations"]),
+        f"關鍵字：{'、'.join(a['keywords']) or '（未填）'}",
         "",
-        "如需修改內容，請於摘要截止日前來信並註明摘要編號。",
-        f"聯絡信箱：{conf['contact_email']}",
+        a["body"],
+        "",
+        *edit_hint(conf, a),
+        f"如有問題請來信 {conf['contact_email']}",
         "",
         conf["society"],
     ]
     return "\n".join(lines)
+
+
+def edit_hint(conf, a):
+    """信件中說明如何修改摘要。"""
+    if not status(conf)["abstract_open"]:
+        return ["線上修改已截止。"]
+    return ["如需修改摘要，請用摘要編號與摘要查詢碼在下列網頁查詢後修改：",
+            url_for("abstract_lookup", _external=True),
+            f"修改截止：{fmt_deadline(conf['deadlines']['abstract'])}，截止後不接受內容更正。"]
+
+
+def revision_mail_body(conf, a, note):
+    return "\n".join([
+        f"{a['contact_name']} 您好：",
+        "",
+        f"您為「{conf['title']}」繳交的摘要經審查後，有以下修改意見：",
+        "",
+        note,
+        "",
+        f"摘要編號：{a['abs_no']}",
+        f"摘要查詢碼：{a['lookup_code']}",
+        f"標題：{a['title']}",
+        "",
+        *edit_hint(conf, a),
+        f"如有問題請來信 {conf['contact_email']}",
+        "",
+        conf["society"],
+    ])
 
 
 def approval_mail_body(conf, a):
@@ -501,7 +557,11 @@ def abstract_view(row):
             "contact_name": row["contact_name"], "contact_email": row["contact_email"],
             "created_at": row["created_at"], "published": bool(row["published"]),
             "authorized": bool(row["auth_license"] and row["auth_original"]),
-            "approved_at": row["approved_at"], "approve_mailed_at": row["approve_mailed_at"]}
+            "approved_at": row["approved_at"], "approve_mailed_at": row["approve_mailed_at"],
+            "lookup_code": row["lookup_code"], "updated_at": row["updated_at"],
+            # 審查通過後投稿者又改過內容，提醒管理者重看
+            "changed": bool(row["approved_at"] and row["updated_at"] and row["updated_at"] > row["approved_at"]),
+            "revision_note": row["revision_note"], "revision_sent_at": row["revision_sent_at"]}
 
 
 # ---------- 防灌表（報名與摘要共用） ----------
@@ -677,15 +737,14 @@ def lookup():
             return render_template("message.html", heading="查詢次數過多",
                                    text="這個網路在短時間內查詢失敗太多次，請稍後再試。"), 429
         form = {k: (request.form.get(k) or "").strip() for k in ["code", "name"]}
-        # 空白、連字號、大小寫與全形都不影響
-        code = re.sub(r"[^0-9A-Z]", "", unicodedata.normalize("NFKC", form["code"]).upper())
-        row = conn.execute("SELECT * FROM registrations WHERE lookup_code=?", (f"{code[:4]}-{code[4:]}",)).fetchone()
+        code = clean_code(form["code"])
+        row = conn.execute("SELECT * FROM registrations WHERE lookup_code=?", (code,)).fetchone()
         if row and name_key(row["name"]) == name_key(form["name"]):
             session["view_reg"] = row["reg_no"]
             return redirect(url_for("registration"))
         antispam.hit(conn, ip, "lookup_fail")
         error = "找不到符合的資料，請確認姓名與查詢碼。"
-        if code.startswith(re.sub(r"[^0-9A-Z]", "", load_conf()["reg_prefix"].upper())):
+        if code.replace("-", "").startswith(re.sub(r"[^0-9A-Z]", "", load_conf()["reg_prefix"].upper())):
             error = "您輸入的是編號，請改填查詢碼（例如 AB2C-D3EF）。查詢碼在確認信裡，也可以在下方申請補發。"
     return render_template("lookup.html", form=form, error=error, can_mail=smtp_ready()), (400 if error else 200)
 
@@ -855,7 +914,7 @@ def registration_form(kind):
         form["consent"] = request.form.get("consent") == "yes"
         form["lodging"] = [(request.form.get(f"lodging_{i}") or "").strip() for i in range(len(lodging["nights"]))]
 
-        required = [("name", "姓名"), ("email", "電子郵件")]
+        required = [("name", "姓名"), ("email", "電子郵件"), ("phone", "手機")]
         required += [("address", "通訊地址")] if is_dues else [("org", "服務單位／學校")]
         for k, label in required:
             if not form[k]:
@@ -951,6 +1010,76 @@ def registration_form(kind):
                            lodging=lodging, fees_json=json.dumps(fees, ensure_ascii=False)), (400 if errors else 200)
 
 
+def read_abstract_form(ac, row=None):
+    """讀取並檢查摘要表單，回傳 (form, errors)。row 是修改中的摘要；繳交新摘要時為 None。"""
+    errors = {}
+    form = {k: (request.form.get(k) or "").strip() for k in
+            ["type", "title", "body", "contact_name", "contact_email"]}
+    if row:
+        form.update({k: row[k] for k in ["type", "contact_name", "contact_email"]})   # 送出後不得修改，不採信表單送來的值
+    form["body"] = (request.form.get("body") or "").replace("\r\n", "\n").strip()
+    for k in ["auth_license", "auth_original"]:
+        form[k] = request.form.get(k) == "yes"
+    names = request.form.getlist("author_name")
+    affs = request.form.getlist("author_aff")
+    attend = set(request.form.getlist("author_attend"))
+    authors = []
+    for i, (n, a) in enumerate(zip(names, affs)):
+        n, a = n.strip(), a.strip()
+        if n or a:
+            authors.append({"name": n, "affiliation": a, "attending": str(i) in attend})
+    form["authors"] = authors
+    form["keywords"] = [k.strip() for k in request.form.getlist("keyword")][:ac["max_keywords"]]
+    keywords = [k for k in form["keywords"] if k]
+
+    if not row and form["type"] not in ac["types"]:
+        errors["type"] = "請選擇摘要類型。"
+    if not form["title"]:
+        errors["title"] = "請填寫標題。"
+    elif len(form["title"]) > 300:
+        errors["title"] = "標題過長。"
+    if not authors:
+        errors["authors"] = "請至少填寫一位作者。"
+    elif len(authors) > ac["max_authors"]:
+        errors["authors"] = f"作者最多 {ac['max_authors']} 位。"
+    elif any(not a["name"] or not a["affiliation"] for a in authors):
+        errors["authors"] = "每位作者都需要填寫姓名與單位。"
+    elif any(len(a["name"]) > 100 or len(a["affiliation"]) > 300 for a in authors):
+        errors["authors"] = "作者姓名或單位過長。"
+    elif not any(a["attending"] for a in authors):
+        errors["authors"] = "請勾選至少一位報告人（摘要中會在姓名下方加底線）。"
+    n, lang = count_abstract(form["body"])
+    if not form["body"]:
+        errors["body"] = "請填寫摘要內容。"
+    elif lang == "zh" and n > ac["limit_zh"]:
+        errors["body"] = f"中文摘要以 {ac['limit_zh']} 字為限，目前 {n} 字。"
+    elif lang == "en" and n > ac["limit_en"]:
+        errors["body"] = f"英文摘要以 {ac['limit_en']} 字為限，目前 {n} 字。"
+    if any(len(k) > 60 for k in keywords):
+        errors["keywords"] = "每個關鍵字請在 60 字以內。"
+    if not form["contact_name"]:
+        errors["contact_name"] = "請填寫聯絡人姓名。"
+    if not EMAIL_RE.match(form["contact_email"]):
+        errors["contact_email"] = "請填寫正確的電子郵件。"
+    if len(form["contact_name"]) > 100 or len(form["contact_email"]) > 200:
+        errors["contact_name"] = "內容過長。"
+    if not form["auth_license"]:
+        errors["auth_license"] = "請勾選同意摘要授權。"
+    if not form["auth_original"]:
+        errors["auth_original"] = "請勾選確認著作為原創。"
+    form["keywords"], form["lang"] = keywords, lang
+    return form, errors
+
+
+def render_abstract_form(ac, form, errors, editing=None):
+    rows = list(form["authors"])
+    while len(rows) < (1 if editing else 3):
+        rows.append({"name": "", "affiliation": "", "attending": False})
+    kws = list(form["keywords"]) + [""] * ac["max_keywords"]
+    return render_template("abstract_form.html", form=form, errors=errors, ac=ac, author_rows=rows, editing=editing,
+                           keyword_rows=kws[:ac["max_keywords"]]), (400 if errors else 200)
+
+
 @app.route("/abstract", methods=["GET", "POST"])
 def submit_abstract():
     conf = load_conf()
@@ -964,58 +1093,7 @@ def submit_abstract():
         blocked, ip, captcha_ok, too_fast = spam_gate("abs_", "abs_form_ts")
         if blocked:
             return blocked
-        form = {k: (request.form.get(k) or "").strip() for k in
-                ["type", "title", "body", "contact_name", "contact_email"]}
-        form["body"] = (request.form.get("body") or "").replace("\r\n", "\n").strip()
-        for k in ["auth_license", "auth_original"]:
-            form[k] = request.form.get(k) == "yes"
-        names = request.form.getlist("author_name")
-        affs = request.form.getlist("author_aff")
-        attend = set(request.form.getlist("author_attend"))
-        authors = []
-        for i, (n, a) in enumerate(zip(names, affs)):
-            n, a = n.strip(), a.strip()
-            if n or a:
-                authors.append({"name": n, "affiliation": a, "attending": str(i) in attend})
-        form["authors"] = authors
-        form["keywords"] = [k.strip() for k in request.form.getlist("keyword")][:ac["max_keywords"]]
-        keywords = [k for k in form["keywords"] if k]
-
-        if form["type"] not in ac["types"]:
-            errors["type"] = "請選擇摘要類型。"
-        if not form["title"]:
-            errors["title"] = "請填寫標題。"
-        elif len(form["title"]) > 300:
-            errors["title"] = "標題過長。"
-        if not authors:
-            errors["authors"] = "請至少填寫一位作者。"
-        elif len(authors) > ac["max_authors"]:
-            errors["authors"] = f"作者最多 {ac['max_authors']} 位。"
-        elif any(not a["name"] or not a["affiliation"] for a in authors):
-            errors["authors"] = "每位作者都需要填寫姓名與單位。"
-        elif any(len(a["name"]) > 100 or len(a["affiliation"]) > 300 for a in authors):
-            errors["authors"] = "作者姓名或單位過長。"
-        elif not any(a["attending"] for a in authors):
-            errors["authors"] = "請勾選至少一位參加年會的作者（摘要中會在姓名下方加底線）。"
-        n, lang = count_abstract(form["body"])
-        if not form["body"]:
-            errors["body"] = "請填寫摘要內容。"
-        elif lang == "zh" and n > ac["limit_zh"]:
-            errors["body"] = f"中文摘要以 {ac['limit_zh']} 字為限，目前 {n} 字。"
-        elif lang == "en" and n > ac["limit_en"]:
-            errors["body"] = f"英文摘要以 {ac['limit_en']} 字為限，目前 {n} 字。"
-        if any(len(k) > 60 for k in keywords):
-            errors["keywords"] = "每個關鍵字請在 60 字以內。"
-        if not form["contact_name"]:
-            errors["contact_name"] = "請填寫聯絡人姓名。"
-        if not EMAIL_RE.match(form["contact_email"]):
-            errors["contact_email"] = "請填寫正確的電子郵件。"
-        if len(form["contact_name"]) > 100 or len(form["contact_email"]) > 200:
-            errors["contact_name"] = "內容過長。"
-        if not form["auth_license"]:
-            errors["auth_license"] = "請勾選同意摘要授權。"
-        if not form["auth_original"]:
-            errors["auth_original"] = "請勾選確認著作為原創。"
+        form, errors = read_abstract_form(ac)
         captcha_error(errors, captcha_ok, too_fast)
 
         if not errors:
@@ -1025,11 +1103,12 @@ def submit_abstract():
                 abs_no = abstract_no(conn, conf, form["type"])
                 conn.execute(
                     """INSERT INTO abstracts (abs_no, created_at, type, title, authors, body, keywords, lang,
-                       contact_name, contact_email, auth_license, auth_original)
-                       VALUES (?,?,?,?,?,?,?,?,?,?,1,1)""",
+                       contact_name, contact_email, lookup_code, auth_license, auth_original)
+                       VALUES (?,?,?,?,?,?,?,?,?,?,?,1,1)""",
                     (abs_no, dt.datetime.now(TZ).isoformat(timespec="seconds"), form["type"], form["title"],
-                     json.dumps(authors, ensure_ascii=False), form["body"],
-                     json.dumps(keywords, ensure_ascii=False), lang, form["contact_name"], form["contact_email"]))
+                     json.dumps(form["authors"], ensure_ascii=False), form["body"],
+                     json.dumps(form["keywords"], ensure_ascii=False), form["lang"], form["contact_name"],
+                     form["contact_email"], new_lookup_code()))
             a = abstract_view(db().execute("SELECT * FROM abstracts WHERE abs_no=?", (abs_no,)).fetchone())
             mailed = try_mail(a["contact_email"], f"【摘要收件】{conf['title']}（{abs_no}）",
                               abstract_mail_body(conf, a), abs_no)
@@ -1037,18 +1116,90 @@ def submit_abstract():
             if mailed and notify:
                 try_mail(notify, f"新摘要 {abs_no}：{a['title']}", f"{a['type']}\n{a['contact_name']} / {a['contact_email']}", abs_no)
             antispam.hit(db(), ip, "abs_success")
+            allow_edit(abs_no)
             session["abs_done"] = {"abs_no": abs_no, "mailed": mailed, "email": a["contact_email"]}
             return redirect(url_for("abstract_done"))
 
     session["abs_form_ts"] = time.time()
     if not form:
         form = {"type": "", "authors": [], "keywords": []}
-    rows = list(form["authors"])
-    while len(rows) < 3:
-        rows.append({"name": "", "affiliation": "", "attending": False})
-    kws = list(form["keywords"]) + [""] * ac["max_keywords"]
-    return render_template("abstract_form.html", form=form, errors=errors, ac=ac, author_rows=rows,
-                           keyword_rows=kws[:ac["max_keywords"]]), (400 if errors else 200)
+    return render_abstract_form(ac, form, errors)
+
+
+def can_edit(abs_no):
+    return abs_no in session.get("abs_edit", [])
+
+
+def allow_edit(abs_no):
+    """記住這個瀏覽器可以修改哪些摘要（剛繳交的，或已用查詢碼查到的）。"""
+    session["abs_edit"] = [x for x in session.get("abs_edit", []) if x != abs_no][-9:] + [abs_no]
+
+
+@app.route("/abstract/edit", methods=["GET", "POST"])
+def abstract_lookup():
+    """用摘要編號與摘要查詢碼找到自己的摘要，再進入修改頁。"""
+    conf = load_conf()
+    if not status(conf)["abstract_open"]:
+        return render_template("closed.html", what="摘要修改"), 410
+    form, error = {}, None
+    if request.method == "POST":
+        check_csrf()
+        ip, conn = request.remote_addr or "?", db()
+        if antispam.over_limit(conn, ip, "abs_lookup_fail", antispam.LOOKUP_FAILS_PER_10MIN, 600):
+            return render_template("message.html", heading="查詢次數過多",
+                                   text="這個網路在短時間內查詢失敗太多次，請稍後再試。"), 429
+        form = {k: (request.form.get(k) or "").strip() for k in ["abs_no", "code"]}
+        abs_no = re.sub(r"\s", "", unicodedata.normalize("NFKC", form["abs_no"])).upper()
+        row = conn.execute("SELECT abs_no FROM abstracts WHERE abs_no=? AND lookup_code=?",
+                           (abs_no, clean_code(form["code"]))).fetchone()
+        if row:
+            allow_edit(row["abs_no"])
+            return redirect(url_for("edit_abstract", abs_no=row["abs_no"]))
+        antispam.hit(conn, ip, "abs_lookup_fail")
+        error = "找不到符合的摘要，請確認摘要編號與摘要查詢碼。"
+    return render_template("abstract_lookup.html", form=form, error=error), (400 if error else 200)
+
+
+@app.route("/abstract/edit/<abs_no>", methods=["GET", "POST"])
+def edit_abstract(abs_no):
+    """修改已送出的摘要：直接覆蓋，不留舊版本；類型與聯絡人不得修改。"""
+    conf = load_conf()
+    ac = abstract_conf(conf)
+    if not status(conf)["abstract_open"]:
+        return render_template("closed.html", what="摘要修改"), 410
+    if not can_edit(abs_no):
+        return redirect(url_for("abstract_lookup"))
+    conn = db()
+    row = conn.execute("SELECT * FROM abstracts WHERE abs_no=?", (abs_no,)).fetchone()
+    if not row:
+        return redirect(url_for("abstract_lookup"))
+    errors = {}
+    if request.method == "POST":
+        check_csrf()
+        ip = request.remote_addr or "?"
+        if antispam.over_limit(conn, ip, "abs_edit", antispam.POSTS_PER_10MIN, 600):
+            return render_template("message.html", heading="送出次數過多",
+                                   text="這個網路在短時間內送出太多次，請稍後再試；如需協助請來信聯絡主辦單位。"), 429
+        antispam.hit(conn, ip, "abs_edit")
+        form, errors = read_abstract_form(ac, row)
+        if not errors:
+            with conn:
+                conn.execute("""UPDATE abstracts SET title=?, authors=?, body=?, keywords=?, lang=?, updated_at=?,
+                                auth_license=1, auth_original=1 WHERE id=?""",
+                             (form["title"], json.dumps(form["authors"], ensure_ascii=False), form["body"],
+                              json.dumps(form["keywords"], ensure_ascii=False), form["lang"],
+                              dt.datetime.now(TZ).isoformat(timespec="seconds"), row["id"]))
+            a = abstract_view(conn.execute("SELECT * FROM abstracts WHERE id=?", (row["id"],)).fetchone())
+            mailed = try_mail(a["contact_email"], f"【摘要修改確認】{conf['title']}（{abs_no}）",
+                              abstract_mail_body(conf, a, edited=True), abs_no)
+            log.info("摘要 %s 已由投稿者修改", abs_no)
+            session["abs_done"] = {"abs_no": abs_no, "mailed": mailed, "email": a["contact_email"], "edited": True}
+            return redirect(url_for("abstract_done"))
+    else:
+        form = {**{k: row[k] for k in ["type", "title", "body", "contact_name", "contact_email"]},
+                "authors": json.loads(row["authors"]), "keywords": json.loads(row["keywords"]),
+                "auth_license": True, "auth_original": True}
+    return render_abstract_form(ac, form, errors, editing=abs_no)
 
 
 @app.get("/abstract/done")
@@ -1062,17 +1213,33 @@ def abstract_done():
     return render_template("abstract_done.html", info=info, a=abstract_view(row))
 
 
-def published_abstracts():
-    rows = [abstract_view(r) for r in db().execute("SELECT * FROM abstracts WHERE published=1 ORDER BY id")]
-    groups = {}
-    for a in sort_abstracts(rows):
-        groups.setdefault(a["type"], []).append(a)
-    return groups
+def search_text(text):
+    """搜尋用：全形轉半形、不分大小寫。"""
+    return unicodedata.normalize("NFKC", text).casefold()
+
+
+def matches(a, words):
+    text = search_text("\n".join([a["title"], a["body"], *a["keywords"], *(p["name"] for p in a["authors"])]))
+    return all(w in text for w in words)
 
 
 @app.get("/abstracts")
 def abstracts():
-    return render_template("abstracts.html", groups=published_abstracts())
+    """公開的摘要。q：以空白分隔的關鍵字，要全部符合；type：只看某一類型。"""
+    items = sort_abstracts(abstract_view(r) for r in db().execute("SELECT * FROM abstracts WHERE published=1"))
+    total = len(items)
+    q = (request.args.get("q") or "").strip()[:200]
+    items = [a for a in items if matches(a, search_text(q).split())]
+    # 標籤上的篇數是符合關鍵字的篇數；沒有任何公開摘要的類型不列
+    groups, found = {}, len(items)
+    for a in items:
+        groups.setdefault(a["type"], []).append(a)
+    counts = {t: len(v) for t, v in groups.items()}
+    only = request.args.get("type") or None
+    if only:
+        groups = {only: groups[only]} if only in groups else {}
+        counts.setdefault(only, 0)
+    return render_template("abstracts.html", groups=groups, counts=counts, only=only, q=q, total=total, found=found)
 
 
 @app.get("/abstracts/<abs_no>")
@@ -1352,6 +1519,35 @@ def admin_abstract_review(aid):
     return redirect(url_for("admin_abstracts") + f"#a{aid}")
 
 
+@app.post("/admin/abstracts/<int:aid>/revision")
+def admin_abstract_revision(aid):
+    """把修改意見寄給聯絡人。寄送成功才記錄，失敗時保留填寫內容讓管理者重試。"""
+    if (r := require_admin()):
+        return r
+    check_csrf()
+    row = db().execute("SELECT * FROM abstracts WHERE id=?", (aid,)).fetchone()
+    if not row:
+        abort(404)
+    conf, a, error = load_conf(), abstract_view(row), None
+    note = (request.form.get("note") or "").replace("\r\n", "\n").strip()
+    if not note:
+        error = "請填寫修改意見。"
+    elif len(note) > 5000:
+        error = "修改意見過長，請在 5000 字以內。"
+    elif not smtp_ready():
+        error = "尚未設定寄信（SMTP），無法寄送。"
+    elif not try_mail(a["contact_email"], f"【摘要修改意見】{conf['title']}（{a['abs_no']}）",
+                      revision_mail_body(conf, a, note), a["abs_no"]):
+        error = "寄送失敗，修改意見尚未寄出，請稍後再試。"
+    if error:
+        return render_template("abstract_page.html", a=a, admin=True, can_mail=smtp_ready(), note=note, note_error=error), 400
+    with db() as conn:
+        conn.execute("UPDATE abstracts SET revision_note=?, revision_sent_at=?, revision_by=? WHERE id=?",
+                     (note, dt.datetime.now(TZ).isoformat(timespec="seconds"), g.admin_user, aid))
+    log.info("摘要 %s 寄送修改意見，操作者：%s", aid, g.admin_user)
+    return redirect(url_for("admin_abstracts") + f"#a{aid}")
+
+
 @app.post("/admin/abstracts/<int:aid>/publish")
 def admin_abstract_publish(aid):
     if (r := require_admin()):
@@ -1371,7 +1567,7 @@ def admin_abstract_view(aid):
     row = db().execute("SELECT * FROM abstracts WHERE id=?", (aid,)).fetchone()
     if not row:
         abort(404)
-    return render_template("abstract_page.html", a=abstract_view(row), admin=True)
+    return render_template("abstract_page.html", a=abstract_view(row), admin=True, can_mail=smtp_ready())
 
 
 @app.get("/admin/abstracts/print")
@@ -1397,9 +1593,11 @@ def admin_abstracts_csv():
                      "；".join(f"{i}. {t}" for i, t in enumerate(a["affiliations"], 1)),
                      "、".join(a["keywords"]), a["body"], a["contact_name"], a["contact_email"],
                      "是" if a["authorized"] else "否", "、".join(a["registered"]) or "無",
-                     "是" if a["approved_at"] else "否", "是" if a["published"] else "否"])
-    return csv_response(["摘要編號", "繳交時間", "類型", "標題", "作者（*為參加年會）", "單位", "關鍵字", "摘要",
-                         "聯絡人", "聯絡信箱", "已勾選授權與原創聲明", "已報名年會的作者", "審查通過", "已公開"], rows, "abstracts")
+                     "是" if a["approved_at"] else "否", "是" if a["published"] else "否",
+                     a["lookup_code"], a["updated_at"] or "", a["revision_sent_at"] or "", a["revision_note"] or ""])
+    return csv_response(["摘要編號", "繳交時間", "類型", "標題", "作者（*為報告人）", "單位", "關鍵字", "摘要",
+                         "聯絡人", "聯絡信箱", "已勾選授權與原創聲明", "已報名年會的作者", "審查通過", "已公開",
+                         "摘要查詢碼", "最後修改時間", "修改意見寄出時間", "修改意見"], rows, "abstracts")
 
 
 @app.get("/admin/file/<int:rid>/<kind>")
