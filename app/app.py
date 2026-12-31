@@ -2,6 +2,7 @@
 import csv
 import datetime as dt
 import fcntl
+import hashlib
 import hmac
 import io
 import json
@@ -73,6 +74,18 @@ app.config.update(
     SESSION_COOKIE_SAMESITE="Lax",
     SESSION_COOKIE_SECURE=os.environ.get("COOKIE_SECURE", "false").lower() == "true",
 )
+
+# CSS、JS 網址後面的版本號（內容雜湊）。內容改了網址就不同，瀏覽器與 Cloudflare 不會沿用舊檔。
+# 這些檔案包在映像檔裡，執行中不會變，啟動時算一次即可
+STATIC_VERSIONS = {p.relative_to(app.static_folder).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()[:10]
+                   for p in Path(app.static_folder).rglob("*") if p.is_file()}
+
+
+@app.url_defaults
+def static_version(endpoint, values):
+    if endpoint == "static" and values.get("filename") in STATIC_VERSIONS:
+        values.setdefault("v", STATIC_VERSIONS[values["filename"]])
+
 
 # ---------- 設定檔 ----------
 _conf_cache = {"mtime": None, "conf": None}
