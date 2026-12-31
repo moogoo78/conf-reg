@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_abstract.html" import abstract_doc %}
-{% block title %}{{ a.title }}{% endblock %}
+{% block title %}{{ a.title | plain }}{% endblock %}
 {% block nav %}
 {% if admin %}<a href="{{ url_for('admin_abstracts') }}" style="margin-left: auto; padding: 10px 0">← 摘要管理</a>
 {% else %}<a href="{{ url_for('abstracts') }}" style="margin-left: auto; padding: 10px 0">← 所有摘要</a>{% endif %}
