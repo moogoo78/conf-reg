@@ -3,10 +3,12 @@
   var form = document.getElementById('abs-form');
   if (!form) return;
   var LIMIT_ZH = +form.dataset.limitZh, LIMIT_EN = +form.dataset.limitEn, MAX = +form.dataset.maxAuthors;
+  var TITLE_ZH = +form.dataset.titleLimitZh, TITLE_EN = +form.dataset.titleLimitEn;
   var CJK = /[㐀-鿿豈-﫿]/;
   var list = document.getElementById('authors');
   var addBtn = document.getElementById('add-author');
   var counter = document.getElementById('counter');
+  var titleCounter = document.getElementById('title-counter');
   var preview = document.getElementById('preview');
   var body = form.querySelector('textarea[name=body]');
 
@@ -154,13 +156,18 @@
     return e;
   }
 
+  function showCount(target, text, zhLimit, enLimit) {
+    var c = count(text);
+    var limit = c.zh ? zhLimit : enLimit;
+    target.textContent = c.n ? (c.zh ? '中文 ' + c.n + ' / ' + limit + ' 字' : 'English ' + c.n + ' / ' + limit + ' words') : '';
+    target.classList.toggle('over', c.n > limit);
+  }
+
   function render() {
     var title = form.querySelector('input[name=title]').value.trim();
     var text = body.value.trim();
-    var c = count(body.value);
-    var limit = c.zh ? LIMIT_ZH : LIMIT_EN;
-    counter.textContent = c.n ? (c.zh ? '中文 ' + c.n + ' / ' + limit + ' 字' : 'English ' + c.n + ' / ' + limit + ' words') : '';
-    counter.classList.toggle('over', c.n > limit);
+    showCount(counter, body.value, LIMIT_ZH, LIMIT_EN);
+    showCount(titleCounter, title, TITLE_ZH, TITLE_EN);
 
     var list_ = authors();
     preview.textContent = '';

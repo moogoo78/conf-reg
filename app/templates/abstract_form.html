@@ -15,13 +15,14 @@
 {% block main %}
 <div class="wrap form-page">
   <form method="post" novalidate id="abs-form" class="js-form"
-        data-limit-zh="{{ ac.limit_zh }}" data-limit-en="{{ ac.limit_en }}" data-max-authors="{{ ac.max_authors }}">
+        data-limit-zh="{{ ac.limit_zh }}" data-limit-en="{{ ac.limit_en }}"
+        data-title-limit-zh="{{ ac.title_limit_zh }}" data-title-limit-en="{{ ac.title_limit_en }}" data-max-authors="{{ ac.max_authors }}">
     <input type="hidden" name="csrf" value="{{ csrf_token }}">
     <div>
       <h1 class="serif">{{ '修改摘要' if editing else '繳交摘要' }}</h1>
       <p class="note" style="font-size: 18px">{{ conf.title }} · 截止 {{ conf.deadlines.abstract | deadline }}</p>
       {% if editing %}<p class="note">摘要編號 {{ editing }}。重新送出後會直接取代原本的內容，不保留舊版本；摘要類型與聯絡人不能修改。</p>
-      {% else %}<p class="note">直接在下方填寫，不需上傳檔案。繳交摘要與報名年會分開進行；要參加年會請另外<a href="{{ url_for('register') }}">報名</a>。</p>
+      {% else %}<p class="note">直接在下方填寫，不需上傳檔案。繳交摘要與報名年會分開進行，投稿人或報告人須另行完成<a href="{{ url_for('register') }}">年會報名</a>。</p>
       <p class="note">已經繳交過、想修改內容？請到<a href="{{ url_for('abstract_lookup') }}">修改摘要</a>。</p>{% endif %}
     </div>
 
@@ -46,8 +47,9 @@
       <legend>2　標題</legend>
       <p class="note">學名請設為斜體：選取學名後按「斜體」，或在學名前後加上星號，例如 *Quercus glauca* Thunb.；命名者與 var.、subsp. 不用斜體。從 Word 貼上時會保留原有的斜體。結果請看預覽。</p>
       <div class="field">
-        {{ italic_head('title', '摘要標題 *') }}
+        {{ italic_head('title', '摘要標題 *（中文 ' ~ ac.title_limit_zh ~ ' 字／英文 ' ~ ac.title_limit_en ~ ' words 以內）') }}
         <input type="text" id="title" name="title" value="{{ form.title or '' }}" maxlength="300" required{{ inv('title') }}>
+        <span class="counter" id="title-counter" aria-live="polite"></span>
         {{ err('title') }}
       </div>
     </fieldset>
@@ -105,8 +107,9 @@
         <input type="text" name="contact_name" value="{{ form.contact_name or '' }}" maxlength="100" autocomplete="name" required{{ inv('contact_name') }}>
         {{ err('contact_name') }}
       </label>
-      <label class="field"><span>電子郵件 * <span class="note">請填寫常用信箱，行前通知與活動資訊將寄送至此信箱。</span></span>
+      <label class="field">電子郵件 *
         <input type="email" name="contact_email" value="{{ form.contact_email or '' }}" maxlength="200" autocomplete="email" required{{ inv('contact_email') }}>
+        <span class="note">請填寫常用信箱，行前通知與活動資訊將寄送至此信箱。</span>
         {{ err('contact_email') }}
       </label>
       </div>

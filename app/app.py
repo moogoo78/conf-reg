@@ -461,6 +461,8 @@ def edit_hint(conf, a):
     """信件中說明如何修改摘要。"""
     if not status(conf)["abstract_open"]:
         return ["線上修改已截止。"]
+    if a["locked"]:
+        return ["這篇摘要已通過審查或已公開，目前無法線上修改；如需更正請來信。"]
     return ["如需修改摘要，請用摘要編號與摘要查詢碼在下列網頁查詢後修改：",
             url_for("abstract_lookup", _external=True),
             f"修改截止：{fmt_deadline(conf['deadlines']['abstract'])}，截止後不接受內容更正。"]
@@ -520,6 +522,8 @@ def abstract_conf(conf):
         "numbering": a.get("numbering") or {},
         "limit_zh": int(a.get("limit_zh", 400)),
         "limit_en": int(a.get("limit_en", 300)),
+        "title_limit_zh": int(a.get("title_limit_zh", 50)),
+        "title_limit_en": int(a.get("title_limit_en", 25)),
         "max_keywords": int(a.get("max_keywords", 5)),
         "max_authors": int(a.get("max_authors", 20)),
         "notes": a.get("notes") or [],
@@ -573,9 +577,11 @@ def abstract_view(row):
             "contact_name": row["contact_name"], "contact_email": row["contact_email"],
             "created_at": row["created_at"], "published": bool(row["published"]),
             "authorized": bool(row["auth_license"] and row["auth_original"]),
+            # 審查通過或公開後，投稿者不能再修改；管理員取消後才恢復
+            "locked": bool(row["approved_at"] or row["published"]),
             "approved_at": row["approved_at"], "approve_mailed_at": row["approve_mailed_at"],
             "lookup_code": row["lookup_code"], "updated_at": row["updated_at"],
-            # 審查通過後投稿者又改過內容，提醒管理者重看
+            # 審查通過後又改過內容（鎖定規則上線前的資料才會有），提醒管理者重看
             "changed": bool(row["approved_at"] and row["updated_at"] and row["updated_at"] > row["approved_at"]),
             "revision_note": row["revision_note"], "revision_sent_at": row["revision_sent_at"]}
 
@@ -1054,6 +1060,11 @@ def read_abstract_form(ac, row=None):
         errors["title"] = "請填寫標題。"
     elif len(form["title"]) > 300:
         errors["title"] = "標題過長。"
+    else:
+        n, lang = count_abstract(form["title"])
+        if n > ac[f"title_limit_{lang}"]:
+            errors["title"] = (f"中文標題以 {ac['title_limit_zh']} 字為限，目前 {n} 字。" if lang == "zh" else
+                               f"英文標題以 {ac['title_limit_en']} words 為限，目前 {n} words。")
     if not authors:
         errors["authors"] = "請至少填寫一位作者。"
     elif len(authors) > ac["max_authors"]:
@@ -1142,6 +1153,11 @@ def submit_abstract():
     return render_abstract_form(ac, form, errors)
 
 
+def abstract_locked(conf):
+    return render_template("message.html", heading="這篇摘要目前不能修改",
+                           text=f"摘要已通過審查或已公開，不再開放修改。如需更正，請來信 {conf['contact_email']}。"), 403
+
+
 def can_edit(abs_no):
     return abs_no in session.get("abs_edit", [])
 
@@ -1178,7 +1194,7 @@ def abstract_lookup():
 
 @app.route("/abstract/edit/<abs_no>", methods=["GET", "POST"])
 def edit_abstract(abs_no):
-    """修改已送出的摘要：直接覆蓋，不留舊版本；類型與聯絡人不得修改。"""
+    """修改已送出的摘要：直接覆蓋，不留舊版本；類型與聯絡人不得修改。審查通過或公開後不開放修改。"""
     conf = load_conf()
     ac = abstract_conf(conf)
     if not status(conf)["abstract_open"]:
@@ -1189,6 +1205,8 @@ def edit_abstract(abs_no):
     row = conn.execute("SELECT * FROM abstracts WHERE abs_no=?", (abs_no,)).fetchone()
     if not row:
         return redirect(url_for("abstract_lookup"))
+    if abstract_view(row)["locked"]:
+        return abstract_locked(conf)
     errors = {}
     if request.method == "POST":
         check_csrf()
@@ -1200,11 +1218,14 @@ def edit_abstract(abs_no):
         form, errors = read_abstract_form(ac, row)
         if not errors:
             with conn:
-                conn.execute("""UPDATE abstracts SET title=?, authors=?, body=?, keywords=?, lang=?, updated_at=?,
-                                auth_license=1, auth_original=1 WHERE id=?""",
+                # 鎖定條件寫在 SQL 裡，避免與管理員的「審查通過」「公開」同時發生
+                cur = conn.execute("""UPDATE abstracts SET title=?, authors=?, body=?, keywords=?, lang=?, updated_at=?,
+                                auth_license=1, auth_original=1 WHERE id=? AND approved_at IS NULL AND published=0""",
                              (form["title"], json.dumps(form["authors"], ensure_ascii=False), form["body"],
                               json.dumps(form["keywords"], ensure_ascii=False), form["lang"],
                               dt.datetime.now(TZ).isoformat(timespec="seconds"), row["id"]))
+            if not cur.rowcount:
+                return abstract_locked(conf)
             a = abstract_view(conn.execute("SELECT * FROM abstracts WHERE id=?", (row["id"],)).fetchone())
             mailed = try_mail(a["contact_email"], f"【摘要修改確認】{conf['title']}（{abs_no}）",
                               abstract_mail_body(conf, a, edited=True), abs_no)

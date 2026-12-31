@@ -36,6 +36,7 @@ h1, h2, h3 { margin: 0; }
 
 /* buttons */
 .btn { display: inline-block; background: var(--accent); color: #FFFFFF; text-decoration: none; padding: 13px 28px; border-radius: 6px; font: inherit; font-weight: 500; font-size: 18px; border: 1px solid var(--accent); cursor: pointer; }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .btn:hover { color: #FFFFFF; filter: brightness(0.9); }
 .btn-outline { background: transparent; color: var(--accent); }
 .btn-outline:hover { color: var(--accent); background: rgba(0,0,0,0.04); filter: none; }
@@ -216,7 +217,7 @@ th { background: #FAF9F5; font-weight: 500; color: var(--muted); }
 .preview .abs-title { font-size: 18px; }
 
 /* abstract document (輸出格式) */
-.abs-doc { font-family: 'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'TW-Kai', 'Noto Serif TC', serif; color: #111; font-size: 12pt; line-height: 1.6; }
+.abs-doc { font-family: 'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'TW-Kai', 'Noto Serif TC', serif; color: #111; font-size: 12pt; line-height: 1.6; overflow-wrap: anywhere; }
 .abs-doc .abs-title { font-size: 16pt; font-weight: 700; text-align: center; margin: 0 0 10px; line-height: 1.4; font-family: inherit; }
 .abs-authors { text-align: center; margin: 0; }
 .abs-authors .attending { text-decoration: underline; text-underline-offset: 3px; }
@@ -229,6 +230,7 @@ th { background: #FAF9F5; font-weight: 500; color: var(--muted); }
 @media screen { .paper .abs-doc { font-size: 18px; } }   /* 只放大網頁上的摘要，列印維持 12pt */
 .admin-meta { display: flex; flex-wrap: wrap; gap: 8px 24px; font-size: 16px; padding: 14px 20px; }
 
+.revision, .admin-meta { overflow-wrap: anywhere; }
 .revision { display: flex; flex-direction: column; gap: 12px; }
 .codes { margin: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 16px 48px; }
 .codes dd { margin: 0; }
@@ -242,7 +244,7 @@ th { background: #FAF9F5; font-weight: 500; color: var(--muted); }
 .abs-group h2 { font-size: 24px; color: var(--accent); }
 .abs-list { list-style: none; margin: 0; padding: 0; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
 .abs-list li + li { border-top: 1px solid var(--line-soft); }
-.abs-list a { display: flex; flex-direction: column; gap: 4px; padding: 16px 20px; text-decoration: none; color: var(--ink); }
+.abs-list a { overflow-wrap: anywhere; display: flex; flex-direction: column; gap: 4px; padding: 16px 20px; text-decoration: none; color: var(--ink); }
 .abs-list a:hover { background: #FAF9F5; }
 .abs-list .t { font-weight: 500; font-size: 18px; }
 .abs-list .who { font-size: 16px; color: var(--muted); }

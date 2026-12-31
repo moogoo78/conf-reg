@@ -6,7 +6,7 @@
   <div class="stack">
     <div>
       <h1 class="serif">修改摘要</h1>
-      <p class="note">輸入摘要編號與摘要查詢碼，即可修改已送出的摘要。可自由修改至 {{ conf.deadlines.abstract | deadline }}，截止後不接受內容更正。</p>
+      <p class="note">輸入摘要編號與摘要查詢碼，即可修改已送出的摘要。可自由修改至 {{ conf.deadlines.abstract | deadline }}，截止後不接受內容更正；審查通過後也不開放修改。</p>
     </div>
     {% if error %}<div class="err-box" role="alert">{{ error }}</div>{% endif %}
     <form method="post" novalidate class="js-form">

@@ -58,6 +58,8 @@ abstract:
     彭鏡毅博士紀念獎: CIP1
     專題演講: S1
     海報展示: P01
+  title_limit_zh: 50        # 標題的中文字數上限（計算方式與摘要相同）
+  title_limit_en: 25        # 標題的英文字數上限（words）
   limit_zh: 400             # 中文字數上限（全形字與標點；夾雜的英文單字各算 1 字）
   limit_en: 300             # 英文字數上限（words）
   max_keywords: 5

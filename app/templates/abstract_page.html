@@ -26,14 +26,15 @@
     <p class="note">會連同摘要編號、摘要查詢碼與修改網址，寄到聯絡人的信箱 {{ a.contact_email }}。</p>
     {% if a.revision_sent_at %}<p class="note">上次寄出：{{ a.revision_sent_at[:16].replace('T', ' ') }}</p>
     <p class="fixed">{{ a.revision_note }}</p>{% endif %}
-    {% if not st.abstract_open %}<p class="err">摘要修改已截止，投稿者收到意見後無法自行上網修改。</p>{% endif %}
+    {% if not st.abstract_open %}<p class="err">摘要修改已截止，投稿者收到意見後無法自行上網修改。</p>
+    {% elif a.locked %}<p class="err">這篇摘要已{{ '審查通過' if a.approved_at }}{{ '並' if a.approved_at and a.published }}{{ '公開' if a.published }}，投稿者目前不能修改。要請投稿者修改，請先到摘要管理取消。</p>{% endif %}
     {% if note_error %}<p class="err" role="alert">{{ note_error }}</p>{% endif %}
-    {% if can_mail %}
     <label class="field">修改意見 *
       <textarea name="note" rows="8" maxlength="5000" required>{{ note or '' }}</textarea>
     </label>
-    <div><button type="submit" class="btn">寄送修改意見</button></div>
-    {% elif not note_error %}<p class="err">尚未設定寄信（SMTP），設定後才能寄送。</p>{% endif %}
+    {% if can_mail %}<div><button type="submit" class="btn">寄送修改意見</button></div>
+    {% else %}<p class="err">尚未設定寄信（SMTP），目前無法寄送，填寫的內容也不會儲存。</p>
+    <div><button type="submit" class="btn" disabled>寄送修改意見</button></div>{% endif %}
   </form>
   {% endif %}
 </div>
