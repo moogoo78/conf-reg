@@ -26,7 +26,7 @@
       {% for a in items %}
       <li>
         <a href="{{ url_for('abstract_page', abs_no=a.abs_no) }}">
-          <span class="t">{{ a.title }}</span>
+          <span class="t">{{ a.title | italic }}</span>
           <span class="who">{% for p in a.authors %}{{ p.name }}{% if not loop.last %}{{ '、' if a.lang == 'zh' else ', ' }}{% endif %}{% endfor %}</span>
         </a>
       </li>

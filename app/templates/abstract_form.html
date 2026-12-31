@@ -5,6 +5,13 @@
 {% macro err(name) %}{% if errors[name] %}<p class="err" id="err-{{ name }}">{{ errors[name] }}</p>{% endif %}{% endmacro %}
 {% macro inv(name) %}{% if errors[name] %} aria-invalid="true" aria-describedby="err-{{ name }}"{% endif %}{% endmacro %}
 
+{# 欄位名稱與「斜體」按鈕。按鈕不能放在 label 裡，否則點欄位名稱會變成按按鈕；沒有 JS 時不顯示 #}
+{% macro italic_head(id, text) %}<div class="field-head">
+          <label for="{{ id }}">{{ text }}</label>
+          <button type="button" class="italic-btn" data-for="{{ id }}" title="把選取的文字設為斜體（Ctrl+I 或 ⌘I）" hidden><i>I</i> 斜體</button>
+        </div>
+        <p class="note italic-msg" id="{{ id }}-msg" role="status" hidden></p>{% endmacro %}
+
 {% block main %}
 <div class="wrap form-page">
   <form method="post" novalidate id="abs-form" class="js-form"
@@ -37,10 +44,12 @@
 
     <fieldset>
       <legend>2　標題</legend>
-      <label class="field">摘要標題 *
-        <input type="text" name="title" value="{{ form.title or '' }}" maxlength="300" required{{ inv('title') }}>
+      <p class="note">學名請設為斜體：選取學名後按「斜體」，或在學名前後加上星號，例如 *Quercus glauca* Thunb.；命名者與 var.、subsp. 不用斜體。從 Word 貼上時會保留原有的斜體。結果請看預覽。</p>
+      <div class="field">
+        {{ italic_head('title', '摘要標題 *') }}
+        <input type="text" id="title" name="title" value="{{ form.title or '' }}" maxlength="300" required{{ inv('title') }}>
         {{ err('title') }}
-      </label>
+      </div>
     </fieldset>
 
     <fieldset>
@@ -67,13 +76,14 @@
 
     <fieldset>
       <legend>4　摘要內容</legend>
-      <label class="field">摘要 *（中文 {{ ac.limit_zh }} 字／英文 {{ ac.limit_en }} words 以內）
-        <textarea name="body" rows="12" maxlength="6000" required{{ inv('body') }}>{{ form.body or '' }}</textarea>
+      <div class="field">
+        {{ italic_head('body', '摘要 *（中文 ' ~ ac.limit_zh ~ ' 字／英文 ' ~ ac.limit_en ~ ' words 以內）') }}
+        <textarea id="body" name="body" rows="12" maxlength="6000" required{{ inv('body') }}>{{ form.body or '' }}</textarea>
         <span class="note">中文摘要計算全形字與全形標點，中間的英文單字每個算 1 字。</span>
         <span class="counter" id="counter" aria-live="polite"></span>
         {{ err('body') }}
-      </label>
-      <div class="field">關鍵字（最多 {{ ac.max_keywords }} 個，選填）
+      </div>
+      <div class="field">關鍵字（最多 {{ ac.max_keywords }} 個，選填；學名同樣可用 *星號* 標斜體）
         <div class="keywords">
           {% for k in keyword_rows %}
           <input type="text" name="keyword" value="{{ k }}" maxlength="60" aria-label="關鍵字 {{ loop.index }}">

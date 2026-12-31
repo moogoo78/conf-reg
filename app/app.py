@@ -50,6 +50,9 @@ CJK_RE = re.compile(r"[\u3400-\u9fff\uf900-\ufaff]")
 # 全形字：中文字、注音、假名與全形標點（含破折號、刪節號）。abstract.js 有相同的規則，要一起改
 FULLWIDTH_RE = re.compile(r"[\u2014\u2026\u3001-\u30ff\u3100-\u312f\u3400-\u9fff\uf900-\ufaff"
                           r"\ufe30-\ufe4f\uff01-\uff60\uffe0-\uffe6\U00020000-\U0003ffff]")
+# 摘要的斜體標記 *學名*：同一行內成對，星號緊貼文字、開頭不是標點，且含有字母（含中文字）。
+# 因此「p < 0.05*」「2*3*4」「**」都照原樣顯示。abstract.js 有相同的規則，要一起改
+ITALIC_RE = re.compile(r"(?<!\*)\*(?![\s,.;:!?、，。；：！？)）\]」』])(?=[^*\n]*[^\W\d_])([^*\n]*[^*\s])\*(?!\*)")
 
 log = logging.getLogger("registration")
 logging.basicConfig(level=logging.INFO)
@@ -133,7 +136,20 @@ def bold(text):
     return Markup(re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", str(escape(text))))
 
 
+def italic(text):
+    """摘要文字中的 *學名* 轉成斜體，其餘照常跳脫。"""
+    parts = ITALIC_RE.split(text)   # 奇數項是斜體字。先切開再跳脫，&amp; 等才不會影響判斷
+    return Markup("").join(Markup("<i>{}</i>").format(p) if i % 2 else p for i, p in enumerate(parts))
+
+
+def plain(text):
+    """去掉斜體標記，用在信件、網頁標題與搜尋等只能是純文字的地方。"""
+    return ITALIC_RE.sub(r"\1", text)
+
+
 app.jinja_env.filters["bold"] = bold
+app.jinja_env.filters["italic"] = italic
+app.jinja_env.filters["plain"] = plain
 app.jinja_env.filters["date"] = fmt_date
 app.jinja_env.filters["deadline"] = fmt_deadline
 app.jinja_env.filters["money"] = money
@@ -426,12 +442,12 @@ def abstract_mail_body(conf, a, edited=False):
         "",
         "【摘要內容】",
         f"類型：{a['type']}",
-        f"標題：{a['title']}",
+        f"標題：{plain(a['title'])}",
         f"作者：{authors}",
         "單位：" + "；".join(a["affiliations"]),
-        f"關鍵字：{'、'.join(a['keywords']) or '（未填）'}",
+        f"關鍵字：{'、'.join(map(plain, a['keywords'])) or '（未填）'}",
         "",
-        a["body"],
+        plain(a["body"]),
         "",
         *edit_hint(conf, a),
         f"如有問題請來信 {conf['contact_email']}",
@@ -460,7 +476,7 @@ def revision_mail_body(conf, a, note):
         "",
         f"摘要編號：{a['abs_no']}",
         f"摘要查詢碼：{a['lookup_code']}",
-        f"標題：{a['title']}",
+        f"標題：{plain(a['title'])}",
         "",
         *edit_hint(conf, a),
         f"如有問題請來信 {conf['contact_email']}",
@@ -476,7 +492,7 @@ def approval_mail_body(conf, a):
         f"您為「{conf['title']}」繳交的摘要已通過審查。",
         f"摘要編號：{a['abs_no']}",
         f"類型：{a['type']}",
-        f"標題：{a['title']}",
+        f"標題：{plain(a['title'])}",
         "",
         f"會議日期：{conf['date_text']}　地點：{conf['venue']}",
         f"如有問題請來信 {conf['contact_email']}",
@@ -1114,7 +1130,7 @@ def submit_abstract():
                               abstract_mail_body(conf, a), abs_no)
             notify = os.environ.get("ADMIN_NOTIFY_EMAIL")
             if mailed and notify:
-                try_mail(notify, f"新摘要 {abs_no}：{a['title']}", f"{a['type']}\n{a['contact_name']} / {a['contact_email']}", abs_no)
+                try_mail(notify, f"新摘要 {abs_no}：{plain(a['title'])}", f"{a['type']}\n{a['contact_name']} / {a['contact_email']}", abs_no)
             antispam.hit(db(), ip, "abs_success")
             allow_edit(abs_no)
             session["abs_done"] = {"abs_no": abs_no, "mailed": mailed, "email": a["contact_email"]}
@@ -1219,7 +1235,8 @@ def search_text(text):
 
 
 def matches(a, words):
-    text = search_text("\n".join([a["title"], a["body"], *a["keywords"], *(p["name"] for p in a["authors"])]))
+    marked = map(plain, [a["title"], a["body"], *a["keywords"]])
+    text = search_text("\n".join([*marked, *(p["name"] for p in a["authors"])]))
     return all(w in text for w in words)
 
 
@@ -1229,7 +1246,7 @@ def abstracts():
     items = sort_abstracts(abstract_view(r) for r in db().execute("SELECT * FROM abstracts WHERE published=1"))
     total = len(items)
     q = (request.args.get("q") or "").strip()[:200]
-    items = [a for a in items if matches(a, search_text(q).split())]
+    items = [a for a in items if matches(a, search_text(plain(q)).split())]
     # 標籤上的篇數是符合關鍵字的篇數；沒有任何公開摘要的類型不列
     groups, found = {}, len(items)
     for a in items:

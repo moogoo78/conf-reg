@@ -194,6 +194,11 @@ td.wrap-cell { white-space: normal; min-width: 220px; }
 th { background: #FAF9F5; font-weight: 500; color: var(--muted); }
 
 /* abstract form */
+.field-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.italic-btn { flex: none; min-height: 44px; padding: 6px 16px; font: inherit; font-size: 16px; color: var(--accent); background: #FFFFFF; border: 1px solid var(--control); border-radius: 6px; cursor: pointer; }
+.italic-btn:hover { border-color: var(--accent); }
+.italic-btn[hidden] { display: none; }
+.italic-btn i { font-family: 'Times New Roman', serif; font-weight: 700; margin-right: 4px; }
 .field textarea { resize: vertical; line-height: 1.7; min-height: 220px; }
 .counter { font-size: 16px; color: var(--muted); }
 .counter.over { color: var(--danger); font-weight: 500; }

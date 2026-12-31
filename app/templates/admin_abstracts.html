@@ -25,7 +25,7 @@
       <tr id="a{{ a.id }}">
         <td><a href="{{ url_for('admin_abstract_view', aid=a.id) }}">{{ a.abs_no }}</a><br>{{ a.lookup_code }}<br><span class="note">{{ a.created_at[:16].replace('T', ' ') }}</span>{% if a.updated_at %}<br><span class="note">{{ a.updated_at[:16].replace('T', ' ') }} 修改</span>{% endif %}</td>
         <td>{{ a.type }}</td>
-        <td class="wrap-cell"><a href="{{ url_for('admin_abstract_view', aid=a.id) }}">{{ a.title }}</a></td>
+        <td class="wrap-cell"><a href="{{ url_for('admin_abstract_view', aid=a.id) }}">{{ a.title | italic }}</a></td>
         <td>{{ a.contact_name }}<br><a href="mailto:{{ a.contact_email }}">{{ a.contact_email }}</a></td>
         <td>{% if a.registered %}<span class="pill on">已報名</span><br>{{ a.registered | join('、') }}{% else %}<span class="pill wait">無作者報名</span>{% endif %}</td>
         <td>
