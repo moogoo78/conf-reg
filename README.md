@@ -90,7 +90,42 @@ island 上已經有 tbia-specimen-annotation 的 Caddy 佔用 80/443，所以不
   `docker exec tbia-specimen-annotation-web-1 caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile`
 - `.env`：`COOKIE_SECURE=true`、`TRUSTED_PROXIES=1`、`DOMAIN=tsps.naturedb.org`。
 - Cloudflare 橘色或灰色雲朵都可以。橘色時，Caddy 以 `CF-Connecting-IP` 當訪客 IP（只採信來自 Cloudflare 網段的連線，網段列在站台設定裡）。
-- 更新：本機 push 後，在伺服器 `git pull`；改到程式時再執行上面的啟動指令。只改 `conference.yaml` 不用重啟。舊資料庫缺少的欄位會在啟動時自動補上。
+- 更新：平常用下面的「用 GitHub Actions 部署」。要手動更新時，先備份 `data/`，再在伺服器 `git pull`；改到程式時再執行上面的啟動指令。只改 `conference.yaml` 不用重啟。舊資料庫缺少的欄位會在啟動時自動補上。
+
+### 用 GitHub Actions 部署
+
+`.github/workflows/ci.yml`：
+
+- **檢查**：每個 PR 與 push 到 `main` 時自動執行，會 build、啟動並開啟主要頁面。
+- **部署**：手動觸發。在 GitHub 的 Actions 選「檢查與部署」→ Run workflow，分支選 `main`。檢查通過後，以 SSH 執行伺服器上的 `deploy/island/deploy.sh`：試 build → 備份 `data/` → 更新程式並重新啟動 → 確認正常。啟動失敗時會自動退回原版本。
+
+部署腳本的行為：
+
+- 備份放在 `~/conf-reg-backups/deploy-日期-時間/`，保留最近 10 份，**內含個資**。備份與網站在同一台主機，不能取代定期的異地備份。
+- 伺服器上有未提交的修改、分支不是 `main`，或版本比要部署的新時，會停止而不更新。
+- 退回原版本時不會還原資料庫。
+- 不會套用 `conf-reg.caddy` 的修改（與其他網站共用），要照上面的步驟手動更新。
+- repo 是公開的，Actions 紀錄任何人都看得到，所以不會印出容器 log。失敗原因要到伺服器查看。
+
+第一次使用前的設定：
+
+1. 在伺服器先手動更新一次，讓 `~/conf-reg/deploy/island/deploy.sh` 存在。
+2. 在自己的電腦產生部署專用的金鑰：`ssh-keygen -t ed25519 -N "" -C conf-reg-deploy -f conf-reg-deploy`
+3. 在伺服器的 `~/.ssh/authorized_keys` 加一行，限定這把金鑰只能執行部署腳本（路徑與公鑰換成實際的內容）：
+   `restrict,command="/home/使用者/conf-reg/deploy/island/deploy.sh" ssh-ed25519 AAAA... conf-reg-deploy`
+4. 在 GitHub 的 Settings → Environments 建立 `production`，Deployment branches 限定 `main`，並加入 Environment secrets：
+
+   | 名稱 | 內容 |
+   | --- | --- |
+   | `DEPLOY_SSH_KEY` | 私鑰 `conf-reg-deploy` 的完整內容 |
+   | `DEPLOY_HOST` | 伺服器的位址（Cloudflare 橘色雲朵時不能填網域，要填主機實際的位址） |
+   | `DEPLOY_USER` | 伺服器的使用者名稱（要能執行 docker） |
+   | `DEPLOY_PORT` | SSH 埠，22 可省略 |
+   | `DEPLOY_KNOWN_HOSTS` | `ssh-keyscan -p 埠 位址` 的輸出；請先與伺服器的主機金鑰核對 |
+
+5. 設好後刪除自己電腦上的私鑰檔。
+
+GitHub 的主機必須能連到伺服器的 SSH。如果 SSH 只開放特定 IP 或 VPN，這個方式不能直接使用。不要改用裝在 island 上的 self-hosted runner：公開 repo 的 PR 可能藉此在主機上執行程式。
 
 ## 資料與備份
 

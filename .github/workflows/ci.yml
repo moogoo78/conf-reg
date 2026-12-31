@@ -1,0 +1,88 @@
+name: 檢查與部署
+
+# PR 與 push 到 main：只檢查。
+# 部署到 island：在 Actions 頁面選「檢查與部署」→ Run workflow（分支選 main），檢查通過後才會部署。
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: 檢查
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: 語法檢查
+        run: |
+          for f in app/static/*.js; do node --check "$f"; done
+          bash -n deploy/island/deploy.sh
+          shellcheck deploy/island/deploy.sh
+
+      - name: 建立測試用設定（假資料，不寄信）
+        run: |
+          sed -e 's/^SECRET_KEY=.*/SECRET_KEY=ci-only/' -e 's/^ADMIN_PASSWORD=.*/ADMIN_PASSWORD=ci-only/' .env.example > .env
+          docker compose -f docker-compose.yml -f compose.island.yml config -q
+
+      - name: Build 並啟動
+        run: docker compose up --build -d --wait --wait-timeout 120
+
+      - name: 開啟主要頁面
+        run: |
+          for path in /healthz / /register /dues /abstract /abstract/edit /abstracts /registration/lookup; do
+            echo "$path"
+            curl -fsS -o /dev/null "http://localhost:8080$path"
+          done
+          for path in /admin /admin/abstracts /admin/abstracts.csv /admin/abstracts/print; do
+            echo "$path"
+            curl -fsS -o /dev/null -u admin:ci-only "http://localhost:8080$path"
+          done
+          if docker compose logs app | grep -q Traceback; then echo "log 裡有錯誤"; exit 1; fi
+
+      - name: 顯示 log
+        if: failure()
+        run: docker compose logs app
+
+  deploy:
+    name: 部署到 island
+    needs: check
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: production
+      url: https://tsps.naturedb.org
+    concurrency:
+      group: deploy-island
+      cancel-in-progress: false
+    steps:
+      - name: 執行伺服器上的部署腳本
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          PORT: ${{ secrets.DEPLOY_PORT }}
+          SSH_USER: ${{ secrets.DEPLOY_USER }}
+        run: |
+          for name in SSH_KEY KNOWN_HOSTS HOST SSH_USER; do
+            [ -n "${!name}" ] || { echo "尚未設定 production 環境的部署 secrets，見 README"; exit 1; }
+          done
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          # 伺服器端的 command= 會忽略這裡的指令，只把它當成要部署的 commit
+          ssh -i ~/.ssh/deploy_key -p "${PORT:-22}" -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 \
+            "$SSH_USER@$HOST" "$GITHUB_SHA"
+
+      - name: 確認網站正常
+        run: curl -fsS --retry 10 --retry-delay 3 --retry-all-errors https://tsps.naturedb.org/healthz

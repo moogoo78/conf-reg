@@ -49,7 +49,7 @@ curl -f --retry 10 --retry-delay 1 --retry-all-errors http://localhost:8080/heal
 docker compose logs app
 ```
 
-目前**沒有自動測試**，改完要實際操作：
+GitHub Actions 只會確認能 build、啟動和開啟主要頁面，**沒有功能測試**，改完仍要實際操作：
 
 1. 開啟首頁、`/register`、`/dues`、`/abstract`、`/abstracts`、`/registration/lookup`、`/admin`，確認正常且 log 沒有錯誤。
 2. 改到表單時，實際送出一筆，再到管理頁確認資料與 CSV 匯出。也要試一次填錯的情況。
@@ -59,7 +59,7 @@ docker compose logs app
 
 ## 部署
 
-步驟見 README「目前部署：island」。部署前要取得使用者同意，並注意：
+步驟見 README「目前部署：island」。平常由 GitHub Actions 手動觸發 `deploy/island/deploy.sh`，備份與版本檢查都由腳本處理；Actions 紀錄是公開的，腳本不要印出 log 或個資。部署（包括觸發 workflow）前要取得使用者同意，手動部署時並注意：
 
 - island 的 Caddy 由 tbia-specimen-annotation 專案共用，設定改錯會影響其他網站。
 - `data/` 一律視為含有真實個資：不要複製到開發機，也不要刪除或直接修改。
