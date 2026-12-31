@@ -34,6 +34,7 @@ Flask + SQLite + Jinja2，前端是原生 JS 與 CSS，沒有前端建置步驟�
 - **新增資料庫欄位**：加到 `app.py` 的 `NEW_COLUMNS`，啟動時會自動補到舊資料庫。正式環境可能已有資料，只改 `SCHEMA` 不會影響既有資料表。
 - **摘要字數規則有兩份**：`app.py` 的 `FULLWIDTH_RE`／`count_abstract` 與 `static/abstract.js`，要一起改。
 - **斜體標記規則也有兩份**：`app.py` 的 `ITALIC_RE` 與 `static/abstract.js` 的 `ITALIC`／`spans()`，要一起改。範本顯示標題、摘要、關鍵字時用 `italic` 過濾器，純文字的地方用 `plain`。
+- **CSS 與 JS 的網址會自動加版本號**（`?v=內容雜湊`），避免更新後瀏覽器仍用舊檔。範本一律用 `url_for('static', filename=...)`，不要直接寫 `/static/...`。
 - **上傳總量上限**由 `UPLOADS` 的欄位數計算。增加上傳欄位時，`Caddyfile` 與 `deploy/island/conf-reg.caddy` 的 `max_size` 也要檢查。
 - **gunicorn 有 2 個 worker**：跨請求的狀態要存在 SQLite 或 session，不能放在全域變數。`next_no()` 要在寫入交易內呼叫，編號才不會重複。
 - **所有 POST 表單**都要呼叫 `check_csrf()`；管理頁路由都要經過 `require_admin()`。

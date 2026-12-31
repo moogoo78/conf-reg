@@ -16,7 +16,7 @@
     <div class="card"><span class="note">已公開</span><br><strong>{{ published }}</strong></div>
     <div class="card"><span class="note">審查通過</span><br><strong>{{ approved }}</strong></div>
   </div>
-  <p class="note">「審查通過」會寄通知信給聯絡人，與「公開」分開操作。{% if not can_mail %}<span class="err">尚未設定寄信（SMTP），目前按「審查通過」不會寄出通知，設定後可再補寄。</span>{% endif %}<br>「作者報名」以姓名比對年會報名名單（不含只繳會費），姓名寫法不同時會比對不到。<br>「公開」後摘要會出現在網站的摘要頁面，任何人都看得到；投稿者在截止前修改已公開的摘要時，新內容會直接顯示；聯絡人信箱不會公開。</p>
+  <p class="note">「審查通過」會寄通知信給聯絡人，與「公開」分開操作。{% if not can_mail %}<span class="err">尚未設定寄信（SMTP），目前按「審查通過」不會寄出通知，設定後可再補寄。</span>{% endif %}<br>「作者報名」以姓名比對年會報名名單（不含只繳會費），姓名寫法不同時會比對不到。<br>「公開」後摘要會出現在網站的摘要頁面，任何人都看得到；聯絡人信箱不會公開。<br>審查通過或公開後，投稿者就不能修改；要開放修改，請先「取消通過」與「取消公開」。</p>
   <div class="table-box">
     <table class="abs-table">
       <thead><tr><th>編號／查詢碼</th><th>類型</th><th>標題</th><th>聯絡人</th><th>作者報名</th><th>公開狀態</th><th>摘要審查</th></tr></thead>

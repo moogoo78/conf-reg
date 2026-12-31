@@ -56,13 +56,13 @@
   <div class="split">
     <div class="intro">
       <h2 class="serif">摘要繳交</h2>
-      <p class="body">在網站上直接填寫，不需上傳檔案。繳交摘要與報名年會分開進行。審查結果將以電子郵件通知。</p>
+      <p class="body">在網站上直接填寫，不需上傳檔案。繳交摘要與報名年會分開進行，投稿人或報告人須另行完成年會報名。審查結果將以電子郵件通知。</p>
       {% if st.abstract_open %}
       <div class="actions">
         <a class="btn" href="{{ url_for('submit_abstract') }}">繳交摘要</a>
         <a class="btn btn-outline" href="{{ url_for('abstract_lookup') }}">修改摘要</a>
       </div>
-      <p class="note">已送出的摘要，可用「摘要編號」與「摘要查詢碼」查詢後修改，至 {{ conf.deadlines.abstract | deadline }} 截止，截止後不接受內容更正。</p>
+      <p class="note">已送出的摘要，可用「摘要編號」與「摘要查詢碼」查詢後修改（審查通過後不開放修改），至 {{ conf.deadlines.abstract | deadline }} 截止，截止後不接受內容更正。</p>
       {% else %}
       <p class="err">摘要繳交已於 {{ conf.deadlines.abstract | date }} 截止。</p>
       {% if has_abstracts %}<div class="actions"><a class="btn btn-outline" href="{{ url_for('abstracts') }}">瀏覽摘要</a></div>{% endif %}
@@ -70,7 +70,7 @@
     </div>
     <ol class="steps grid">
       <li class="card"><strong>1 類型</strong>{{ abstract_types | join('、') }}。</li>
-      <li class="card"><strong>2 內容</strong>標題、作者與單位（報告人姓名加底線）、摘要（中文 {{ ac.limit_zh }} 字／英文 {{ ac.limit_en }} words 以內）、關鍵字最多 {{ ac.max_keywords }} 個。</li>
+      <li class="card"><strong>2 內容</strong>標題（中文 {{ ac.title_limit_zh }} 字／英文 {{ ac.title_limit_en }} words 以內）、作者與單位（報告人姓名加底線）、摘要（中文 {{ ac.limit_zh }} 字／英文 {{ ac.limit_en }} words 以內）、關鍵字最多 {{ ac.max_keywords }} 個。</li>
       <li class="card"><strong>3 截止</strong>{{ conf.deadlines.abstract | deadline }} 前送出。送出後會顯示摘要編號、摘要查詢碼與排版結果；截止前可自行修改。</li>
     </ol>
   </div>

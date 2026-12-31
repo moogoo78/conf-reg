@@ -16,7 +16,7 @@
   <div class="paper">{{ abstract_doc(a, 'h2') }}</div>
   <div class="actions" style="justify-content: center">
     <a class="btn" href="{{ url_for('index') }}">回研討會首頁</a>
-    {% if st.abstract_open %}<a class="btn btn-outline" href="{{ url_for('edit_abstract', abs_no=info.abs_no) }}">修改摘要</a>{% endif %}
+    {% if st.abstract_open and not a.locked %}<a class="btn btn-outline" href="{{ url_for('edit_abstract', abs_no=info.abs_no) }}">修改摘要</a>{% endif %}
     {% if st.registration_open %}<a class="btn btn-outline" href="{{ url_for('register') }}">報名年會</a>{% endif %}
     <a class="btn btn-outline" href="{{ url_for('submit_abstract') }}">再繳交一篇</a>
   </div>

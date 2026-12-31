@@ -46,11 +46,12 @@
       </div>
       {% if dues %}<div class="contact-row">{% endif %}
       <div class="field email-field">
-        <label for="email">電子郵件 * <span class="note">請填寫常用信箱，行前通知與活動資訊將寄送至此信箱。</span></label>
+        <label for="email">電子郵件 *</label>
         <div class="code-row">
           <input type="email" id="email" name="email" value="{{ form.email or '' }}" required autocomplete="email" maxlength="300"{% if errors.email %} aria-invalid="true" aria-describedby="err-email"{% endif %}>
           {% if verify_email %}<button type="button" class="btn btn-outline" id="email-send" data-url="{{ url_for('email_code') }}"{% if email_ok %} hidden{% endif %}>寄送驗證碼</button>{% endif %}
         </div>
+        <span class="note">請填寫常用信箱，行前通知與活動資訊將寄送至此信箱。</span>
         {{ err('email') }}
         {% if verify_email %}
         <div class="code-row" id="email-code-row" hidden>
